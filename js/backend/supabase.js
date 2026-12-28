@@ -13,6 +13,7 @@ const AUTH = {
   weak_password: 'La contraseña debe tener al menos 10 caracteres.',
   email_not_confirmed: 'Confirma tu correo antes de entrar: abre el mensaje que te enviamos.',
   signup_disabled: 'El registro de cuentas nuevas está cerrado en este servidor.',
+  invite: 'El correo o el código de invitación no coinciden. Usa el mismo correo al que te invitaron y el último código que recibiste.',
   email_address_invalid: 'Escribe un correo válido.', validation_failed: 'Revisa el correo y la contraseña.',
   same_password: 'La nueva contraseña debe ser distinta de la actual.',
   over_request_rate_limit: MSG.busy, over_email_send_rate_limit: MSG.busy
@@ -39,7 +40,7 @@ export function create(cfg, env = {}) {
       return await doFetch(base + path, { method, headers: { apikey: key, Authorization: `Bearer ${token || key}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
     } catch { throw err(MSG.net, undefined, { network: true }); }
   }
-  const authErr = (r, d) => err(AUTH[d?.error_code] || (r.status === 429 ? MSG.busy : /already registered/i.test(d?.msg || '') ? AUTH.user_already_exists : /invalid login/i.test(d?.msg || d?.error_description || '') ? AUTH.invalid_credentials : MSG.any), r.status === 429 ? 429 : 400);
+  const authErr = (r, d) => err(/código de invitación/i.test(d?.msg || d?.message || '') ? AUTH.invite : AUTH[d?.error_code] || (r.status === 429 ? MSG.busy : /already registered/i.test(d?.msg || '') ? AUTH.user_already_exists : /invalid login/i.test(d?.msg || d?.error_description || '') ? AUTH.invalid_credentials : MSG.any), r.status === 429 ? 429 : 400);
 
   /** Cambia el token de acceso por uno nuevo. `bad` es el que acaba de ser rechazado (si lo hubo). */
   async function renew(bad) {
@@ -105,7 +106,7 @@ export function create(cfg, env = {}) {
   return {
     session: () => ses,
     async health() {
-      try { const r = await call('GET', '/auth/v1/settings'), d = await r.json(); return { ok: r.ok, signup: d.disable_signup !== true, dev: !!cfg.dev }; }
+      try { const r = await call('GET', '/auth/v1/settings'), d = await r.json(); return { ok: r.ok, signup: d.disable_signup !== true, invite: !!cfg.invite, dev: !!cfg.dev }; }
       catch { return { dev: !!cfg.dev }; }
     },
     async me() {
@@ -117,7 +118,9 @@ export function create(cfg, env = {}) {
       return { user: ses.user };
     },
     async register(b) {
-      const c = creds(b), r = await call('POST', '/auth/v1/signup', { body: { ...c, data: { app: 'cenit' } } }), d = await r.json().catch(() => ({}));
+      const c = creds(b), invite = String(b.invite || '').trim().slice(0, 60);
+      if (cfg.invite && !invite) throw err('Escribe el código de invitación que te enviaron.', 400);
+      const r = await call('POST', '/auth/v1/signup', { body: { ...c, data: { app: 'cenit', ...(invite ? { invitacion: invite } : {}) } } }), d = await r.json().catch(() => ({}));
       if (!r.ok) throw authErr(r, d);
       if (!d.access_token) throw err('Te enviamos un correo para confirmar la cuenta. Ábrelo y después entra con tu contraseña.', 202);
       return begin(d);

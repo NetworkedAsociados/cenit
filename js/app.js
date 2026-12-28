@@ -134,10 +134,13 @@ async function boot() {
   let chosen = false; try { chosen = !!sessionStorage.getItem('cenit.app'); } catch {}
   if (api.hub && !chosen && !location.hash.slice(2) && !location.search) await new Promise(done => root.replaceChildren(hubView({ hub: api.hub, onCenit: done })));
   try { sessionStorage.setItem('cenit.app', '1'); } catch {}
+  // Enlace de invitación: #invitacion=CÓDIGO. Va tras «#» para que el código no llegue a ningún servidor de páginas.
+  const inviteCode = /^#invitacion=([\w-]{10,60})$/.exec(location.hash)?.[1] || '';
+  if (inviteCode) history.replaceState(null, '', location.pathname);
   let user = null;
   try { user = (await api.me()).user; } catch (e) { if (e.network) { try { user = JSON.parse(localStorage.getItem('cenit.user')); } catch {} if (!user) return root.replaceChildren(h('div.auth', h('div.auth-box.card', h('h2', 'Sin conexión'), h('p.muted', 'Necesitas conexión la primera vez que entras en este dispositivo. Después, Cénit funciona sin red.'), h('button.btn.primary', { type: 'button', style: 'margin-top:12px', onclick: () => location.reload() }, 'Reintentar')))); } }
   if (user) return start(user);
-  const auth = authView({ signup: health.signup !== false, done: u => start(u) });
+  const auth = authView({ signup: health.signup !== false, invite: !!health.invite, inviteCode, done: u => start(u) });
   if (api.hub) auth.append(h('button.linkish.switch-auth', { type: 'button', onclick: switchApp }, icon('left', 15), ' Elegir otra herramienta'));
   root.replaceChildren(auth);
 }
