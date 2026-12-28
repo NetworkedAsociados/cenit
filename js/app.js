@@ -116,6 +116,8 @@ export async function signOut() {
   try { await api.logout(); } catch {} await store.wipeLocal(); try { localStorage.removeItem('cenit.user'); } catch {} location.hash = ''; location.reload();
 }
 async function boot() {
+  // Publicada en internet, Cénit solo se usa por https: así la contraseña nunca viaja sin cifrar.
+  if (api.mode === 'supabase' && location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$|\.test$/.test(location.hostname)) return location.replace('https:' + location.href.slice(5));
   // Nadie puede mostrar Cénit dentro de otra página (hay hospedajes que no envían la cabecera que lo impide).
   try { if (top !== self && top.location.origin !== location.origin) throw 0; } catch { return root.replaceChildren(h('div.auth', h('div.auth-box.card', h('h2', 'Abre Cénit en su propia pestaña'), h('p.muted', 'Por seguridad, Cénit no funciona incrustado dentro de otra página.'), h('a.btn.primary', { href: location.href, target: '_blank', rel: 'noopener', style: 'margin-top:12px;text-decoration:none' }, 'Abrir Cénit')))); }
   try { const [t, a] = JSON.parse(localStorage.getItem('cenit.look') || '[]'); if (t) { document.documentElement.dataset.theme = t; document.documentElement.dataset.accent = a; } } catch {}
