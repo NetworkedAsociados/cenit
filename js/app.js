@@ -129,6 +129,8 @@ async function boot() {
   dev = !!health.dev;
   if ('serviceWorker' in navigator) { if (dev) navigator.serviceWorker.getRegistrations().then(l => l.forEach(r => r.unregister())); else { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Hay una versión nueva de Cénit', { action: ['Actualizar', () => location.reload()], ms: 20000 }); }); } }
   // Al abrir la aplicación (no al recargar ni al llegar por un atajo) se elige qué herramienta usar.
+  // Las otras herramientas vuelven aquí con «?elegir=1» para mostrar siempre la pantalla de elegir.
+  if (new URLSearchParams(location.search).has('elegir')) { try { sessionStorage.removeItem('cenit.app'); } catch {} history.replaceState(null, '', location.pathname); }
   let chosen = false; try { chosen = !!sessionStorage.getItem('cenit.app'); } catch {}
   if (api.hub && !chosen && !location.hash.slice(2) && !location.search) await new Promise(done => root.replaceChildren(hubView({ hub: api.hub, onCenit: done })));
   try { sessionStorage.setItem('cenit.app', '1'); } catch {}
