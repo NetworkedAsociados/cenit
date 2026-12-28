@@ -4,7 +4,7 @@ import * as api from './api.js';
 
 const REQ = { task: ['title'], area: ['name'], goal: ['name'], project: ['name'], habit: ['name', 'start'], inbox: ['text'], budget: ['category', 'amount'], bill: ['name', 'due', 'amount'], debt: ['name', 'total'], tx: ['amount', 'date'], measure: ['goalId', 'date', 'delta'] };
 const listeners = new Set();
-let idb, user, maps = {}, since = 0, pending = 0, syncing = false, timer, backoff = 2000, chan, lastTs = 0;
+let idb, user, maps = {}, since = 0, pending = 0, held = 0, syncing = false, timer, backoff = 2000, chan, lastTs = 0;
 export const db = { v: 0, idx: (type, id) => maps[type]?.get(id) };
 export const state = { online: navigator.onLine, status: 'idle', ready: false, firstSync: false, error: null };
 const emit = () => { db.v++; for (const fn of listeners) fn(); };
@@ -24,9 +24,9 @@ function setMem(type, id, data, deleted) {
 async function load() {
   for (const t in TYPES) { db[t] = []; maps[t] = new Map(); }
   const tx = idb.transaction(['rec', 'out', 'meta']);
-  const [recs, outN, meta] = await Promise.all([p(tx.objectStore('rec').getAll()), p(tx.objectStore('out').count()), p(tx.objectStore('meta').get('since'))]);
+  const [recs, queue, meta] = await Promise.all([p(tx.objectStore('rec').getAll()), p(tx.objectStore('out').getAll()), p(tx.objectStore('meta').get('since'))]);
   for (const r of recs) if (!r.del && TYPES[r.type]) setMem(r.type, r.id, r.data);
-  pending = outN; since = meta || 0;
+  pending = queue.length; held = queue.filter(o => o.held).length; since = meta || 0;
 }
 export async function open(u) {
   user = u;
@@ -62,10 +62,11 @@ export function create(type, data, id = uid()) { const v = check(type, { ...data
 /** Crea o actualiza (ids deterministas: día, registro de hábito, ocurrencia…) */
 export function put(type, id, patch) { const cur = maps[type]?.get(id); const v = check(type, cur ? patch : { ...patch, createdAt: new Date().toISOString() }, !cur); if (!Object.keys(v).length) return cur; write(type, id, v); return maps[type].get(id); }
 export function remove(type, id) { if (maps[type]?.get(id)) write(type, id, {}, true); }
-export async function restore(type, id) { const r = await p(idb.transaction('rec').objectStore('rec').get([type, id])); if (r) { setMem(type, id, r.data); write(type, id, {}, false); } }
+/** Recupera lo eliminado. Envía el contenido completo: el servidor pudo haberlo vaciado para liberar espacio. */
+export async function restore(type, id) { const r = await p(idb.transaction('rec').objectStore('rec').get([type, id])); if (r) { setMem(type, id, r.data); write(type, id, r.data, false); } }
 export const settings = () => maps.settings?.get('me') || fresh('settings', 'me', {});
 export const setSettings = patch => put('settings', 'me', patch);
-export const info = () => ({ ...state, pending, user });
+export const info = () => ({ ...state, pending, held, user });
 
 function schedule(ms = 600) { clearTimeout(timer); timer = setTimeout(sync, ms); }
 export async function sync() {
@@ -76,19 +77,27 @@ export async function sync() {
       const tx = idb.transaction('out'), st = tx.objectStore('out');
       const [keys, ops] = await Promise.all([p(st.getAllKeys(null, 300)), p(st.getAll(null, 300))]);
       const res = await api.sync({ since, ops });
-      const w = idb.transaction(['rec', 'out', 'meta'], 'readwrite'), rec = w.objectStore('rec');
-      for (const k of keys) w.objectStore('out').delete(k);
-      for (const c of res.changes) { if (!TYPES[c.type]) continue; if (c.deleted) { const old = await p(rec.get([c.type, c.id])); rec.put({ type: c.type, id: c.id, data: old?.data || {}, del: true }); } else rec.put({ type: c.type, id: c.id, data: c.data, del: false }); }
+      // Cuenta sin espacio: lo rechazado NO se pierde. Vuelve al final de la cola (marcado) y se reintenta más tarde.
+      const key = o => `${o.type}/${o.id}`, full = new Set((res.rejected || []).filter(r => r.code === 'quota').map(key));
+      const w = idb.transaction(['rec', 'out', 'meta'], 'readwrite'), rec = w.objectStore('rec'), out = w.objectStore('out');
+      for (const k of keys) out.delete(k);
+      // si después se eliminó, no hay nada que guardar: se olvidan sus cambios anteriores
+      const gone = new Map(ops.filter(o => o.del === true && full.has(key(o))).map(o => [key(o), o.ts])), drop = o => o.ts <= (gone.get(key(o)) ?? -1);
+      if (gone.size) { const ks = await p(out.getAllKeys()), vs = await p(out.getAll()); ks.forEach((k, i) => { if (drop(vs[i])) out.delete(k); }); }
+      for (const o of ops) if (full.has(key(o)) && !drop(o)) out.add({ ...o, held: true });
+      const kept = new Set((await p(out.getAll())).filter(o => o.held).map(key)); // la copia de este dispositivo es la completa
+      const changes = res.changes.filter(c => TYPES[c.type] && !kept.has(key(c)));
+      for (const c of changes) { if (c.deleted) { const old = await p(rec.get([c.type, c.id])); rec.put({ type: c.type, id: c.id, data: old?.data || {}, del: true }); } else rec.put({ type: c.type, id: c.id, data: c.data, del: false }); }
       w.objectStore('meta').put(res.rev, 'since'); await done(w);
-      for (const c of res.changes) if (TYPES[c.type]) setMem(c.type, c.id, c.data, c.deleted);
-      const rest = await p(idb.transaction('out').objectStore('out').getAll()); // lo editado mientras se sincronizaba va encima
+      for (const c of changes) setMem(c.type, c.id, c.data, c.deleted);
+      const rest = (await p(idb.transaction('out').objectStore('out').getAll())).sort((x, y) => x.ts - y.ts); // lo editado mientras se sincronizaba va encima
       for (const o of rest) { if (o.del === true) setMem(o.type, o.id, null, true); else { const cur = maps[o.type].get(o.id); if (cur || o.del === false) { const d = { ...(cur || {}), ...o.patch }; delete d.id; setMem(o.type, o.id, d); } } }
-      since = res.rev; pending = rest.length; more = res.more || (keys.length === 300);
-      if (res.rejected?.length) console.warn('Cambios rechazados por el servidor', res.rejected);
+      since = res.rev; pending = rest.length; held = rest.filter(o => o.held).length; more = res.more || (keys.length === 300 && !full.size);
+      if (res.rejected?.length > full.size) console.warn('Cambios rechazados por el servidor', res.rejected);
       if (res.changes.length) { emit(); chan?.postMessage(1); }
     }
     state.status = 'ok'; state.firstSync = true; state.error = null; backoff = 2000; emit();
-    if (pending) schedule();
+    if (pending > held) schedule(); // lo retenido por falta de espacio se reintenta con el ciclo de cada minuto
   } catch (e) {
     if (e.status === 401) { state.status = 'auth'; emit(); }
     else { state.status = navigator.onLine ? 'retry' : 'offline'; emit(); backoff = Math.min(backoff * 2, 120000); schedule(backoff); }

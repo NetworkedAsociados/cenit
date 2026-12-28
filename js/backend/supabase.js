@@ -159,7 +159,7 @@ export function create(cfg, env = {}) {
         const d = await r.json().catch(() => ({}));
         if (r.status === 401) throw err(MSG.out, 401);
         if (r.status === 413 || d.statusCode === '413') throw err('El archivo supera 8 MB.', 413);
-        if (/row-level security/i.test(d.message || '')) throw err('Alcanzaste el espacio máximo para archivos (200 MB).', 413);
+        if (/row-level security/i.test(d.message || '')) throw err('Alcanzaste el espacio máximo para archivos (50 MB). Elimina alguno que no uses.', 413);
         if (/bucket/i.test(d.message || d.error || '')) throw err(MSG.setup, 500);
         throw err('No se pudo subir el archivo. Inténtalo de nuevo.', r.status);
       }

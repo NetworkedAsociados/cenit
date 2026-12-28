@@ -48,7 +48,7 @@ function theme() {
 }
 function syncBadge() {
   const i = store.info(), off = i.status === 'offline' || !navigator.onLine;
-  const [ic, text, warn] = i.error ? ['alert', i.error, 1] : i.status === 'auth' ? ['lock', 'Sesión vencida', 1] : off ? ['offline', i.pending ? `Sin conexión · ${i.pending} ${i.pending === 1 ? 'cambio guardado' : 'cambios guardados'} aquí` : 'Sin conexión · todo guardado aquí', 1] : i.status === 'retry' ? ['offline', i.pending ? `Sin respuesta del servidor · ${i.pending} ${i.pending === 1 ? 'cambio guardado' : 'cambios guardados'} aquí; se reintenta solo` : 'Sin respuesta del servidor · se reintenta solo', 1] : i.pending || i.status === 'syncing' ? ['refresh', 'Sincronizando…'] : ['cloud', 'Sincronizado'];
+  const [ic, text, warn] = i.error ? ['alert', i.error, 1] : i.status === 'auth' ? ['lock', 'Sesión vencida', 1] : off ? ['offline', i.pending ? `Sin conexión · ${i.pending} ${i.pending === 1 ? 'cambio guardado' : 'cambios guardados'} aquí` : 'Sin conexión · todo guardado aquí', 1] : i.status === 'retry' ? ['offline', i.pending ? `Sin respuesta del servidor · ${i.pending} ${i.pending === 1 ? 'cambio guardado' : 'cambios guardados'} aquí; se reintenta solo` : 'Sin respuesta del servidor · se reintenta solo', 1] : i.held ? ['alert', `Cuenta sin espacio · ${i.held} ${i.held === 1 ? 'cambio guardado' : 'cambios guardados'} solo aquí`, 1] : i.pending || i.status === 'syncing' ? ['refresh', 'Sincronizando…'] : ['cloud', 'Sincronizado'];
   return h('span.sync' + (warn ? '.warn' : ''), { role: 'status', title: text }, icon(ic, 15), h('span', text));
 }
 function nav(cur) {
