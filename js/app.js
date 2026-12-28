@@ -42,7 +42,7 @@ const parse = () => { const [path, q] = location.hash.replace(/^#\/?/, '').split
 
 function theme() {
   const s = store.settings(), t = s.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : s.theme, d = document.documentElement;
-  d.dataset.theme = t; d.dataset.accent = s.accent || 'lima'; document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0b0d12' : '#f3f4f8';
+  d.dataset.theme = t; d.dataset.accent = s.accent || 'networked'; document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#050912' : '#f3f4f8';
   try { localStorage.setItem('cenit.look', JSON.stringify([t, d.dataset.accent])); } catch {}
 }
 function syncBadge() {

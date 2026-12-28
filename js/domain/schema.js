@@ -93,7 +93,7 @@ export function validatePatch(type, patch) {
 const LABELS = { title: 'Nombre', name: 'Nombre', date: 'Fecha', time: 'Hora', duration: 'Duración', target: 'Meta', amount: 'Valor', due: 'Fecha límite', text: 'Texto', category: 'Categoría', total: 'Valor total' };
 
 export const DEFAULTS = {
-  settings: { name: '', onboarded: false, timezone: 'auto', theme: 'dark', accent: 'lima', currency: 'COP', modules: {}, capacity: [360, 360, 360, 360, 360, 180, 120], dayStart: '06:00', dayEnd: '22:00', peak: 'morning', notify: false, reminderLead: 10, planAt: '07:00', reviewAt: '20:30', pomodoro: { work: 25, rest: 5, long: 15, cycles: 4 }, scoreWeights: {}, prioWeights: {}, improve: [], struggles: [], game: true },
+  settings: { name: '', onboarded: false, timezone: 'auto', theme: 'dark', accent: 'networked', currency: 'COP', modules: {}, capacity: [360, 360, 360, 360, 360, 180, 120], dayStart: '06:00', dayEnd: '22:00', peak: 'morning', notify: false, reminderLead: 10, planAt: '07:00', reviewAt: '20:30', pomodoro: { work: 25, rest: 5, long: 15, cycles: 4 }, scoreWeights: {}, prioWeights: {}, improve: [], struggles: [], game: true },
   area: { name: '', icon: 'star', hue: 0, active: true, order: 99, weight: 3 },
   task: { title: '', desc: '', date: null, time: null, duration: 30, areaId: null, importance: 2, urgent: null, difficulty: 2, energy: 2, impact: 2, status: 'pending', due: null, reminder: null, repeat: null, projectId: null, goalId: null, contribution: null, subtasks: [], files: [], notes: '', deps: [], delegatedTo: '', postponed: 0, history: [], doneAt: null, doneDate: null, parentId: null },
   occ: { status: 'pending', time: null, duration: null, doneAt: null, doneDate: null },

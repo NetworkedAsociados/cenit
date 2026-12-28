@@ -7,7 +7,7 @@ export default function authView({ signup, done }) {
     const submit = async e => { e.preventDefault(); err.textContent = ''; btn.disabled = true;
       try { const r = await api[mode]({ email: email.value, password: pass.value, code: code.value }); if (r.recoveryCode) showCode(r); else done(r.user); }
       catch (x) { err.textContent = x.message; btn.disabled = false; } };
-    box.replaceChildren(h('div.brand', icon('sun', 34), 'Cénit'), h('p.lead', 'Planifica, ejecuta, mide y mejora. Un día a la vez.'),
+    box.replaceChildren(h('div.brand', icon('sun', 34), 'Cénit'), h('p.lead', 'Planifica, ejecuta, mide y mejora. Un día a la vez.'), h('span.house', 'Una herramienta de ', h('b', 'Networked Asociados')),
       h('form.card.form', { onsubmit: submit }, h('h2', { login: 'Entra a tu espacio', register: 'Crea tu espacio', recover: 'Recupera tu acceso' }[mode]), field('Correo', email), mode === 'recover' && field('Código de recuperación', code, 'Lo recibiste al crear la cuenta.'), field(mode === 'recover' ? 'Nueva contraseña' : 'Contraseña', pass, mode !== 'login' && 'Mínimo 10 caracteres. Una frase larga es mejor que símbolos raros.'), err, btn),
       h('div.row.wrap.between', { style: 'margin-top:14px' }, mode !== 'login' ? h('button.linkish', { type: 'button', onclick: () => { mode = 'login'; draw(); } }, 'Ya tengo cuenta') : signup ? h('button.linkish', { type: 'button', onclick: () => { mode = 'register'; draw(); } }, 'Crear una cuenta') : h('span.tiny', 'El registro está cerrado en este servidor.'), mode === 'login' && h('button.linkish', { type: 'button', onclick: () => { mode = 'recover'; draw(); } }, 'Olvidé mi contraseña')));
     setTimeout(() => email.focus(), 30);
