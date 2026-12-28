@@ -12,6 +12,7 @@ import { MODULES } from './domain/schema.js';
 import { on, go } from './common.js';
 import { createSheet } from './forms.js';
 import authView from './views/auth.js';
+import hubView from './views/hub.js';
 import onboarding from './views/onboarding.js';
 import today from './views/today.js';
 import agenda, { leave as leaveAgenda } from './views/agenda.js';
@@ -53,12 +54,15 @@ function syncBadge() {
 function nav(cur) {
   const link = k => { const [title, ic] = R[k], n = k === 'inbox' ? db.inbox.filter(x => x.status === 'open').length : 0; return h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, icon(ic), title, n > 0 && h('span.count', n)); };
   const keys = Object.keys(R).filter(k => !R[k][3] || on(R[k][3]));
-  return h('nav.side', { 'aria-label': 'Principal' }, h('div.brand', icon('sun', 26), 'Cénit'), h('button.btn.primary.new', { type: 'button', onclick: () => createSheet() }, icon('plus', 18), 'Crear'),
+  return h('nav.side', { 'aria-label': 'Principal' }, h('div.brand', icon('sun', 26), h('span.grow', 'Cénit'), api.hub && h('button.icon-btn', { type: 'button', 'aria-label': 'Cambiar de herramienta', title: 'Cambiar de herramienta', onclick: switchApp }, icon('grid', 18))), h('button.btn.primary.new', { type: 'button', onclick: () => createSheet() }, icon('plus', 18), 'Crear'),
     [0, 1, 2, 3].map(g => { const l = keys.filter(k => R[k][4] === g); return l.length ? [GROUPS[g] && h('div.sep', GROUPS[g]), g === 3 && h('div.sep', { style: 'margin-top:auto' }), l.map(link)] : null; }), h('div.side-foot', syncBadge()));
 }
+// Volver a la pantalla donde se elige herramienta. Los cambios sin sincronizar quedan guardados en este dispositivo.
+function switchApp() { try { sessionStorage.removeItem('cenit.app'); } catch {} history.replaceState(null, '', location.pathname); location.reload(); }
+const switchBtn = cls => api.hub && h('button' + cls, { type: 'button', onclick: switchApp }, icon('grid', 18), 'Cambiar de herramienta');
 function moreSheet() {
   let sh; const keys = Object.keys(R).filter(k => !['today', 'agenda', 'goals', 'progress'].includes(k) && (!R[k][3] || on(R[k][3])));
-  sh = sheet({ title: 'Más', body: h('div.col', h('div.grid.g2', { style: 'grid-template-columns:repeat(2,1fr);gap:10px' }, keys.map(k => h('a.card.tight.link.row', { href: '#/' + k, style: 'text-decoration:none;color:inherit', onclick: () => sh.close() }, icon(R[k][1]), R[k][0]))), syncBadge()) });
+  sh = sheet({ title: 'Más', body: h('div.col', h('div.grid.g2', { style: 'grid-template-columns:repeat(2,1fr);gap:10px' }, keys.map(k => h('a.card.tight.link.row', { href: '#/' + k, style: 'text-decoration:none;color:inherit', onclick: () => sh.close() }, icon(R[k][1]), R[k][0]))), switchBtn('.switch'), syncBadge()) });
 }
 function render() {
   if (!store.state.ready) return;
@@ -124,10 +128,16 @@ async function boot() {
   let health = {}; try { health = await api.health(); } catch {}
   dev = !!health.dev;
   if ('serviceWorker' in navigator) { if (dev) navigator.serviceWorker.getRegistrations().then(l => l.forEach(r => r.unregister())); else { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Hay una versión nueva de Cénit', { action: ['Actualizar', () => location.reload()], ms: 20000 }); }); } }
+  // Al abrir la aplicación (no al recargar ni al llegar por un atajo) se elige qué herramienta usar.
+  let chosen = false; try { chosen = !!sessionStorage.getItem('cenit.app'); } catch {}
+  if (api.hub && !chosen && !location.hash.slice(2) && !location.search) await new Promise(done => root.replaceChildren(hubView({ hub: api.hub, onCenit: done })));
+  try { sessionStorage.setItem('cenit.app', '1'); } catch {}
   let user = null;
   try { user = (await api.me()).user; } catch (e) { if (e.network) { try { user = JSON.parse(localStorage.getItem('cenit.user')); } catch {} if (!user) return root.replaceChildren(h('div.auth', h('div.auth-box.card', h('h2', 'Sin conexión'), h('p.muted', 'Necesitas conexión la primera vez que entras en este dispositivo. Después, Cénit funciona sin red.'), h('button.btn.primary', { type: 'button', style: 'margin-top:12px', onclick: () => location.reload() }, 'Reintentar')))); } }
   if (user) return start(user);
-  root.replaceChildren(authView({ signup: health.signup !== false, done: u => start(u) }));
+  const auth = authView({ signup: health.signup !== false, done: u => start(u) });
+  if (api.hub) auth.append(h('button.linkish.switch-auth', { type: 'button', onclick: switchApp }, icon('left', 15), ' Elegir otra herramienta'));
+  root.replaceChildren(auth);
 }
 addEventListener('unhandledrejection', e => { if (booted && e.reason?.message && !e.reason.network) fail(e.reason); });
 boot().catch(e => { console.error(e); root.replaceChildren(h('div.auth', h('div.auth-box.card', h('h2', 'No se pudo iniciar'), h('p.muted', e.message || 'Error desconocido'), h('button.btn', { type: 'button', style: 'margin-top:12px', onclick: () => location.reload() }, 'Reintentar')))); });
