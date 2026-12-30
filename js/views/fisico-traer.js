@@ -58,7 +58,7 @@ export async function bringSheet() {
       const R = await copy(d, t => { say.textContent = t; }); store.setSettings({ retofit: A.today() }); await store.sync();
       const kept = ROWS.filter(([k]) => R[k].kept), left = store.info().pending;
       body.replaceChildren(h('p', h('b', 'Listo. '), 'Compara las cantidades:'), table(['En RETOFIT', 'En Cénit'], ROWS.map(([k, n]) => h('tr', h('td', n), h('td.n', R[k].found), h('td.n', h('span.' + (R[k].copied + R[k].had === R[k].found ? 'bien' : 'neu'), R[k].copied + R[k].had))))),
-        kept.length > 0 && h('p.small', `No se tocaron: ${kept.map(([k, n]) => `${n.toLowerCase()} (${R[k].kept})`).join(', ')}. En Cénit ya tenías otra cosa ahí o lo habías eliminado.`), h('p.small.muted', left ? 'Falta terminar de sincronizar. Deja Cénit abierto un momento.' : `Guardado en tu cuenta el ${fmt.full(A.today())}. RETOFIT sigue igual.`));
+        ...(kept.length ? [h('p.small', `No se tocaron: ${kept.map(([k, n]) => `${n.toLowerCase()} (${R[k].kept})`).join(', ')}. En Cénit ya tenías otra cosa ahí o lo habías eliminado.`)] : []), h('p.small.muted', left ? 'Falta terminar de sincronizar. Deja Cénit abierto un momento.' : `Guardado en tu cuenta el ${fmt.full(A.today())}. RETOFIT sigue igual.`));
       foot.replaceChildren(h('button.btn.primary', { type: 'button', onclick: () => sh.close() }, 'Entendido')); if (!sh.isConnected) toast('Tus datos de RETOFIT ya están en Cénit');
     } catch (e) { wrong(e); }
   };
