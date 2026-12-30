@@ -13,7 +13,6 @@ import { FOOT, LEAD, MENU, SHORT, TAB, entries, entryOf, mobileMenu } from './do
 import { on, go } from './common.js';
 import { createSheet } from './forms.js';
 import authView from './views/auth.js';
-import hubView from './views/hub.js';
 import onboarding from './views/onboarding.js';
 import today from './views/today.js';
 import agenda, { leave as leaveAgenda } from './views/agenda.js';
@@ -31,16 +30,17 @@ import finance from './views/finance.js';
 import assistant from './views/assistant.js';
 import settingsView from './views/settings.js';
 import { fisico, rutina, comida, medidas, fotos, leave as leaveFisico } from './views/fisico.js';
+import { entrenador, leave as leaveCoach } from './views/entrenador.js';
 import * as lock from './lock.js';
 
 const R = { // ruta → [título, icono, vista, módulo, descripción]
   today: ['Hoy', 'sun', today], agenda: ['Agenda', 'calendar', agenda], tasks: ['Actividades', 'check', tasks], inbox: ['Bandeja', 'inbox', inbox],
-  fisico: ['Cambio físico', 'flame', fisico, 'fisico', 'Tu reto, medidas y fotos'], rutina: ['Rutina', 'bolt', rutina, 'fisico'], comida: ['Comida', 'cup', comida, 'fisico'], medidas: ['Medidas', 'scale', medidas, 'fisico'], fotos: ['Fotos', 'eye', fotos, 'fisico'],
+  fisico: ['Cambio físico', 'flame', fisico, 'fisico', 'Tu reto, medidas y fotos'], rutina: ['Rutina', 'bolt', rutina, 'fisico'], comida: ['Comida', 'cup', comida, 'fisico'], medidas: ['Medidas', 'scale', medidas, 'fisico'], fotos: ['Fotos', 'eye', fotos, 'fisico'], entrenador: ['Entrenador', 'users', entrenador, 'fisico'],
   goals: ['Objetivos', 'target', goals, 'goals'], habits: ['Hábitos', 'repeat', habits, 'habits', 'Tus rutinas y su constancia'], projects: ['Proyectos', 'folder', projects, 'projects'], areas: ['Áreas de vida', 'wheel', areas, 'wheel'],
   focus: ['Concentración', 'timer', focus, 'focus'], review: ['Cerrar el día', 'moon', review], progress: ['Progreso', 'chart', progress, null, 'Resumen, informes y logros'], journal: ['Diario y notas', 'book', journal, 'journal', 'Lo que piensas y aprendes'], finance: ['Finanzas', 'wallet', finance, 'finance', 'Lo que entra, sale y vence'],
   assistant: ['Asistente', 'sparkle', assistant, null, 'Propuestas para tu día'], settings: ['Ajustes', 'settings', settingsView, null, 'Cuenta, módulos y apariencia']
 };
-const visible = k => !R[k][3] || on(R[k][3]);
+const visible = k => (!R[k][3] || on(R[k][3])) && (k !== 'entrenador' || !!api.coach); // el entrenador necesita el servidor de la versión publicada
 const PRIVATE = MENU.find(g => g[0] === 'fisico'); // pantallas detrás del PIN
 const root = document.getElementById('app');
 let shell, mainEl, lastMin = -1, dev = false, booted = false, lastRoute = '', lastDay = '', enterT;
@@ -73,19 +73,16 @@ function navEntry(g, cur) {
 }
 function nav(cur) {
   return h('nav.side', { 'aria-label': 'Principal' }, h('div.brand', icon('sun', 26), h('span.grow', 'Cénit')), h('button.btn.primary.new', { type: 'button', onclick: () => createSheet() }, icon('plus', 18), 'Crear'),
-    entries(visible).map(g => navEntry(g, cur)), h('div.side-foot', FOOT.map(k => navEntry([k], cur)), switchBtn('.switch'), syncBadge()));
+    entries(visible).map(g => navEntry(g, cur)), h('div.side-foot', FOOT.map(k => navEntry([k], cur)), syncBadge()));
 }
 /** En el celular, las secciones hermanas van como pestañas arriba de la pantalla. */
 function tabs(cur) {
   const g = entryOf(entries(visible), cur); if (!g || g.length < 2 || (g[0] === 'fisico' && !lock.isOpen())) return null;
-  return h('nav.tabs.only-m' + (g.length > 4 ? '.many' : ''), { 'aria-label': `Secciones de ${R[g[0]][0]}` }, g.map(k => h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, TAB[k] || sectionName(g, k), k === 'inbox' && count(pendingInbox()))));
+  return h('nav.tabs.only-m' + (g.length > 4 ? '.many' : ''), { 'aria-label': `Secciones de ${R[g[0]][0]}` }, g.map(k => h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null, 'aria-label': g.length > 5 && k === 'entrenador' ? R[k][0] : null }, g.length > 5 && k === 'entrenador' ? icon(R[k][1], 19) : TAB[k] || sectionName(g, k), k === 'inbox' && count(pendingInbox()))));
 }
-// Volver a la pantalla donde se elige herramienta. Los cambios sin sincronizar quedan guardados en este dispositivo.
-function switchApp() { try { sessionStorage.removeItem('cenit.app'); } catch {} history.replaceState(null, '', location.pathname); location.reload(); }
-const switchBtn = cls => api.hub && h('button' + cls, { type: 'button', onclick: switchApp }, icon('grid', 18), 'Cambiar de herramienta');
 function moreSheet() {
   let sh; const cur = parse().name, row = g => { const k = g[0], [title, ic, , , d] = R[k], here = g.includes(cur); return h('a.more-row' + (here ? '.on' : ''), { href: '#/' + k, 'aria-current': here ? 'page' : null, onclick: () => sh.close() }, h('span.more-ic', icon(ic)), h('span.grow', h('b', title), h('small', d)), icon('right', 16)); };
-  sh = sheet({ title: 'Más', body: h('div', mobileMenu(visible).more.map(row), h('div.more-foot', FOOT.map(k => row([k])), api.hub && h('button.more-row', { type: 'button', onclick: switchApp }, h('span.more-ic', icon('grid')), h('span.grow', h('b', 'Cambiar de herramienta'), h('small', 'Volver a la pantalla de elegir')))), syncBadge()) });
+  sh = sheet({ title: 'Más', body: h('div', mobileMenu(visible).more.map(row), h('div.more-foot', FOOT.map(k => row([k]))), syncBadge()) });
 }
 function render() {
   if (!store.state.ready) return;
@@ -131,11 +128,20 @@ function reminders() {
 // ── Logros: solo tras la primera sincronización, para no celebrar dos veces en un dispositivo nuevo
 let ut; function unlockSoon() { clearTimeout(ut); ut = setTimeout(() => { const s = store.settings(), i = store.info(); if (!s.onboarded || !on('game') || !(i.firstSync || !navigator.onLine)) return; try { const l = newUnlocks(db, A.today(), s); if (!l.length) return; for (const u of l) store.put('unlock', u.id, { kind: u.kind, date: u.date, title: u.title, xp: u.xp }); const b = l.find(u => u.kind === 'badge') || l[0]; toast(`${b.kind === 'badge' ? 'Logro' : 'Misión cumplida'}: ${b.title} · +${l.reduce((x, u) => x + u.xp, 0)} XP${l.length > 1 ? ` (${l.length} en total)` : ''}`, { kind: 'win', action: ['Ver', () => go('progress?tab=logros')] }); } catch (e) { console.error(e); } }, 900); }
 
+/** Esta dirección cambió. Primero guarda en la cuenta lo que falte por sincronizar y luego lleva a la nueva. Si no se puede (sin conexión, sin espacio), se sigue usando aquí. */
+async function moveOut() {
+  root.replaceChildren(h('div.auth', h('div.auth-box.card', h('h2', 'Cénit y Reto Fit ahora son una sola aplicación'), h('p.muted', { role: 'status' }, 'Guardando tus cambios y abriendo la dirección nueva…'))));
+  for (let n = 0; n < 40; n++) { const i = store.info(); if (i.status === 'ok' && !i.pending) break; if (['offline', 'retry', 'auth'].includes(i.status) || (i.status === 'ok' && i.held === i.pending)) break; await new Promise(r => setTimeout(r, 250)); }
+  const i = store.info(); if (i.status !== 'ok' || i.pending) return false;
+  try { await api.logout(); } catch {} await store.wipeLocal(); localStorage.removeItem('cenit.user');
+  location.replace(`${api.moved}?desde=cenit`); return true;
+}
 async function start(user) {
   try { localStorage.setItem('cenit.user', JSON.stringify(user)); } catch {}
-  await store.open(user); store.subscribe(queue); store.subscribe(() => { if (on('fisico')) A.planChanged(); });
+  await store.open(user); if (api.moved && await moveOut()) return;
+  store.subscribe(queue); store.subscribe(() => { if (on('fisico')) A.planChanged(); });
   lock.init(() => { if (PRIVATE.includes(parse().name)) render(); });
-  addEventListener('hashchange', () => { leaveAgenda(); leaveFisico(); if (!PRIVATE.includes(parse().name)) lock.lock(); render(); scrollTo(0, 0); mainEl?.focus({ preventScroll: true }); });
+  addEventListener('hashchange', () => { leaveAgenda(); leaveFisico(); if (parse().name !== 'entrenador') leaveCoach(); if (!PRIVATE.includes(parse().name)) lock.lock(); render(); scrollTo(0, 0); mainEl?.focus({ preventScroll: true }); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
   setInterval(() => { const c = A.clock(); reminders(); if (c.min !== lastMin) { lastMin = c.min; const next = lastDay && lastDay !== c.date; if ((['today', 'agenda'].includes(parse().name) || (next && PRIVATE.includes(parse().name))) && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) { lastDay = c.date; render(); } else lastDay ||= c.date; } }, 20000);
   navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.go) go(e.data.go); });
@@ -155,12 +161,9 @@ async function boot() {
   let health = {}; try { health = await api.health(); } catch {}
   dev = !!health.dev;
   if ('serviceWorker' in navigator) { if (dev) navigator.serviceWorker.getRegistrations().then(l => l.forEach(r => r.unregister())); else { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('/sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Hay una versión nueva de Cénit', { action: ['Actualizar', () => location.reload()], ms: 20000 }); }); } }
-  // Al abrir la aplicación (no al recargar ni al llegar por un atajo) se elige qué herramienta usar.
-  // Las otras herramientas vuelven aquí con «?elegir=1» para mostrar siempre la pantalla de elegir.
-  if (new URLSearchParams(location.search).has('elegir')) { try { sessionStorage.removeItem('cenit.app'); } catch {} history.replaceState(null, '', location.pathname); }
-  let chosen = false; try { chosen = !!sessionStorage.getItem('cenit.app'); } catch {}
-  if (api.hub && !chosen && !location.hash.slice(2) && !location.search) await new Promise(done => root.replaceChildren(hubView({ hub: api.hub, onCenit: done })));
-  try { sessionStorage.setItem('cenit.app', '1'); } catch {}
+  const from = new URLSearchParams(location.search), merged = from.has('desde') || !!localStorage.getItem('retofit-sesion'); // viene de una dirección anterior, o aquí usaba Reto Fit
+  if (from.has('desde') || from.has('elegir') || from.has('entrar')) history.replaceState(null, '', location.pathname + location.hash);
+  if (api.moved && !localStorage.getItem('cenit.user')) return location.replace(`${api.moved}?desde=cenit${location.hash}`);
   // Enlace de invitación: #invitacion=CÓDIGO. Va tras «#» para que el código no llegue a ningún servidor de páginas.
   const inviteCode = /^#invitacion=([\w-]{10,60})$/.exec(location.hash)?.[1] || '';
   if (inviteCode) history.replaceState(null, '', location.pathname);
@@ -168,7 +171,7 @@ async function boot() {
   try { user = (await api.me()).user; } catch (e) { if (e.network) { try { user = JSON.parse(localStorage.getItem('cenit.user')); } catch {} if (!user) return root.replaceChildren(h('div.auth', h('div.auth-box.card', h('h2', 'Sin conexión'), h('p.muted', 'Necesitas conexión la primera vez que entras en este dispositivo. Después, Cénit funciona sin red.'), h('button.btn.primary', { type: 'button', style: 'margin-top:12px', onclick: () => location.reload() }, 'Reintentar')))); } }
   if (user) return start(user);
   const auth = authView({ signup: health.signup !== false, invite: !!health.invite, inviteCode, done: u => start(u) });
-  if (api.hub) auth.append(h('button.linkish.switch-auth', { type: 'button', onclick: switchApp }, icon('left', 15), ' Elegir otra herramienta'));
+  if (merged && !api.moved) auth.append(h('p.merged', h('b', 'Cénit y Reto Fit ahora son una sola aplicación.'), ' Entra con tu correo y tu contraseña de siempre.'));
   root.replaceChildren(auth);
 }
 addEventListener('unhandledrejection', e => { if (booted && e.reason?.message && !e.reason.network) fail(e.reason); });

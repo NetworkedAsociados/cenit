@@ -9,13 +9,12 @@ import { active, doneOn, logOf } from '../domain/habits.js';
 import { addMonths, diffDays, dow, fmt, monthStart, D1, DAYS } from '../domain/dates.js';
 import { edit, go } from '../common.js';
 import * as lock from '../lock.js';
-import { bringSheet, canBring } from './fisico-traer.js';
 
 // Estado de pantalla: no se guarda. Los borradores sobreviven al bloqueo y a que la pantalla se redibuje.
 const S = { month: null, sel: null, day: null, editing: false, angle: 'frente', cmp: null, busy: false, copy: { key: '', days: new Set() } }, drafts = {};
 const { FIELDS, MEALS, MEAL_NAMES, ANGLES } = F;
-const btn = (cls, text, fn, ic, p = {}) => h('button.btn' + cls, { type: 'button', onclick: safe(fn), ...p }, ic && icon(ic, 17), text);
-const onEnter = fn => e => { if (e.key === 'Enter') { e.preventDefault(); safe(fn)(); } };
+export const btn = (cls, text, fn, ic, p = {}) => h('button.btn' + cls, { type: 'button', onclick: safe(fn), ...p }, ic && icon(ic, 17), text);
+export const onEnter = fn => e => { if (e.key === 'Enter') { e.preventDefault(); safe(fn)(); } };
 /** Campo de texto con borrador: lo escrito no se pierde aunque llegue un cambio de otro dispositivo. */
 const draft = (tag, k, saved, p = {}) => h(tag, { value: drafts[k] ?? saved ?? '', data: { fk: k }, ...p, oninput: e => { drafts[k] = e.target.value; } });
 const forget = (...ks) => ks.forEach(k => delete drafts[k]);
@@ -23,7 +22,9 @@ const refocus = k => setTimeout(() => document.querySelector(`[data-fk="${k}"]`)
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const many = ([a, b], one, all) => `${a} de ${b} ${b === 1 ? one : all}`;
 const tick = (on, name, sub, fn) => h('button.do' + (on ? '.done' : ''), { type: 'button', role: 'checkbox', 'aria-checked': String(on), onclick: safe(fn) }, h('span.ck.sq' + (on ? '.on' : ''), icon('check', 15)), h('span.grow', h('b', name), sub && h('small', sub)));
-const top = (title, text) => h('div.page-head.fhead', h('div', h('h1', title), h('p', text)), h('button.icon-btn', { type: 'button', 'aria-label': 'Bloquear ahora', title: 'Bloquear ahora', onclick: lock.lock }, icon('lock')));
+export const top = (title, text) => h('div.page-head.fhead', h('div', h('h1', title), h('p', text)), h('button.icon-btn', { type: 'button', 'aria-label': 'Bloquear ahora', title: 'Bloquear ahora', onclick: lock.lock }, icon('lock')));
+/** De una a cinco estrellas. Sin `fn` solo se muestran; tocar la que ya está puesta la quita. */
+export const stars = (n, fn, label) => fn ? h('div.stars', { role: 'group', 'aria-label': label }, [1, 2, 3, 4, 5].map(k => h('button' + (k <= n ? '.on' : ''), { type: 'button', 'aria-label': `${k} ${k === 1 ? 'estrella' : 'estrellas'}`, 'aria-pressed': String(k === n), onclick: safe(() => fn(k === n ? 0 : k)) }, icon('star', 22)))) : h('span.stars', { role: 'img', 'aria-label': `${n} de 5 estrellas` }, [1, 2, 3, 4, 5].map(k => h('i' + (k <= n ? '.on' : ''), icon('star', 16))));
 const toggle = (l, x) => l.includes(x) ? l.filter(y => y !== x) : [...l, x];
 
 // ── Mi reto
@@ -32,7 +33,7 @@ function challengeSheet(t) {
   const save = () => { if (!n.value.trim()) throw new Error('Ponle un nombre al reto.'); const days = Number(d.value); if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('La duración debe ser un número entero de días, desde 1.'); if (!f.value) throw new Error('Elige la fecha de inicio.'); store.put('reto', 'actual', { name: n.value.trim(), days, start: f.value }); sh.close(); toast(r ? 'Reto actualizado' : 'Reto creado'); };
   const sh = sheet({ title: r && !over ? 'Tu reto' : 'Nuevo reto', guard: true, body: h('div.form', field('Nombre del reto', n), h('div.frow', field('Duración (días)', d), field('Fecha de inicio', f, 'Puede ser futura'))), foot: [btn('', 'Cancelar', () => sh.close()), btn('.primary', 'Guardar', save)] });
 }
-const streakText = n => `${n} ${n === 1 ? 'día seguido' : 'días seguidos'} con 80 % o más`;
+export const streakText = n => `${n} ${n === 1 ? 'día seguido' : 'días seguidos'} con 80 % o más`;
 function hero(t) {
   const r = F.challenge(db); if (!r) return h('section.card.hero', empty('flag', 'Todavía no tienes un reto', 'Ponle nombre, duración y fecha de inicio. Tus hábitos, rutina y comidas funcionan aunque no lo crees.', btn('.primary', 'Crear mi reto', () => challengeSheet(t), 'plus')));
   const c = F.challengeDay(r, t);
@@ -40,7 +41,7 @@ function hero(t) {
     h('div', h('div.reto-n', `Día ${c.n} `, h('small', `de ${r.days}`)), h('p.muted', { style: 'margin-top:4px' }, c.future ? `Arrancas el ${fmt.full(r.start)}` : c.over ? `Terminó el ${fmt.full(c.last)}` : `Arrancaste el ${fmt.full(r.start)}`)), bar(c.n / r.days * 100, { label: 'Avance del reto' }),
     h('div.row.wrap', h('span.tag', c.future ? (c.wait === 1 ? 'Empieza mañana' : `Faltan ${c.wait} días para empezar`) : c.over ? 'Reto terminado' : c.left === 0 ? 'Último día' : c.left === 1 ? 'Falta 1 día' : `Faltan ${c.left} días`), h('span.tag.acc', icon('flame', 14), streakText(F.streak(db, t)))));
 }
-const pctText = p => p === null ? '—' : `${p} %`;
+export const pctText = p => p === null ? '—' : `${p} %`;
 function dayParts(i) {
   const it = ([a, b], label, to) => b > 0 && h('a.part', { href: '#/' + to }, h('b', `${a}/${b}`), h('span', label), bar(a / b * 100, { label }));
   return h('section.card', head('Hoy', h('b.num', { style: 'font-size:22px' }, pctText(i.pct))), i.pct === null ? h('p.muted.small', 'Agrega hábitos, una rutina o un plan de comida para ver tu porcentaje.') : [h('div.parts', it(i.parts.hab, 'Hábitos', 'fisico'), it(i.parts.ej, 'Ejercicios', 'rutina'), it(i.parts.com, 'Comidas', 'comida')), h('p.tiny', { style: 'margin-top:10px' }, 'Es el promedio de las partes que tienes ese día.')]);
@@ -72,34 +73,38 @@ function habits(t, i) {
       : today.map(x => { const ok = doneOn(db, x, t), v = logOf(db, x, t)?.value || 0; return tick(ok, x.name, [x.detail, x.kind === 'quant' && `${num(v)} de ${num(x.target)} ${x.unit}`, x.freq === 'weekly' && `${x.times} por semana`].filter(Boolean).join(' · '), () => A.logHabit(x, t, ok ? 0 : x.kind === 'quant' ? x.target : 1)); })),
     ed && h('div.addrow', draft('input', 'f-hab', '', { type: 'text', maxlength: 200, placeholder: 'Hábito nuevo', 'aria-label': 'Hábito nuevo', onkeydown: onEnter(add) }), draft('input', 'f-det', '', { type: 'text', maxlength: 200, placeholder: 'Detalle (opcional)', 'aria-label': 'Detalle', onkeydown: onEnter(add) }), btn('.soft', 'Agregar', add, 'plus')),
     ed && active(db).some(x => !x.reto) && h('button.linkish', { type: 'button', style: 'align-self:flex-start', onclick: linkSheet }, 'Usar un hábito que ya tienes'),
-    field('¿Qué hiciste hoy?', draft('textarea', 'f-res' + t, res, { rows: 3, maxlength: 5000, placeholder: 'Cumplí la rutina completa, caminé 40 minutos…' })), btn('.primary', 'Guardar el día', saveDay, 'check', { style: 'align-self:flex-start' }));
+    field('¿Qué hiciste hoy?', draft('textarea', 'f-res' + t, res, { rows: 3, maxlength: 5000, placeholder: 'Cumplí la rutina completa, caminé 40 minutos…' })), h('div.field', h('span.lbl', '¿Cómo calificas tu día?'), stars(db.idx('fday', t)?.mia || 0, n => A.touchDay(t, { mia: n }), 'Calificar mi día')), btn('.primary', 'Guardar el día', saveDay, 'check', { style: 'align-self:flex-start' }));
 }
-function calendar(t) {
-  S.month ||= monthStart(t); const m = F.month(db, S.month, t), move = k => { S.month = addMonths(S.month, k); S.sel = null; lockRender(); };
-  return h('section.card', h('div.sec-head', h('h2', cap(fmt.month(S.month))), h('div.row', h('button.icon-btn', { type: 'button', 'aria-label': 'Mes anterior', onclick: () => move(-1) }, icon('left')), h('button.icon-btn', { type: 'button', 'aria-label': 'Mes siguiente', onclick: () => move(1) }, icon('right')))),
-    h('div.fcal', D1.map(x => h('span', { 'aria-hidden': 'true' }, x)), Array.from({ length: dow(S.month) - 1 }, () => h('i')), m.days.map((x, i) => h('button' + (x.reg && x.pct !== null ? '.' + F.tone(x.pct) : '') + (x.date === t ? '.now' : '') + (x.date === S.sel ? '.sel' : '') + (x.date > t ? '.fut' : ''), { type: 'button', 'aria-label': `${fmt.long(x.date)}: ${x.reg ? pctText(x.pct) : 'sin registro'}`, 'aria-pressed': String(x.date === S.sel), onclick: () => { S.sel = S.sel === x.date ? null : x.date; lockRender(); } }, i + 1))),
+/** También la usa el entrenador, con los datos de la otra persona (`D`), su propio estado (`st`) y su calificación (`extra`). */
+export function calendar(t, { D = db, st = S, hint, extra } = {}) {
+  st.month ||= monthStart(t); const m = F.month(D, st.month, t), move = k => { st.month = addMonths(st.month, k); st.sel = null; lockRender(); };
+  return h('section.card', h('div.sec-head', h('h2', cap(fmt.month(st.month))), h('div.row', h('button.icon-btn', { type: 'button', 'aria-label': 'Mes anterior', onclick: () => move(-1) }, icon('left')), h('button.icon-btn', { type: 'button', 'aria-label': 'Mes siguiente', onclick: () => move(1) }, icon('right')))),
+    h('div.fcal', D1.map(x => h('span', { 'aria-hidden': 'true' }, x)), Array.from({ length: dow(st.month) - 1 }, () => h('i')), m.days.map((x, i) => h('button' + (x.reg && x.pct !== null ? '.' + F.tone(x.pct) : '') + (x.date === t ? '.now' : '') + (x.date === st.sel ? '.sel' : '') + (x.date > t ? '.fut' : ''), { type: 'button', 'aria-label': `${fmt.long(x.date)}: ${x.reg ? pctText(x.pct) : 'sin registro'}`, 'aria-pressed': String(x.date === st.sel), onclick: () => { st.sel = st.sel === x.date ? null : x.date; lockRender(); } }, i + 1))),
     h('div.fkey', [['v', '80 % o más'], ['n', '50 a 79 %'], ['r', 'Menos de 50 %'], ['g', 'Sin registro']].map(([c, l]) => h('span', h('i.' + c), l))),
-    h('p.small', { style: 'margin-top:12px' }, m.reg ? [h('b', m.reg), ` de ${m.days.length} días registrados`, m.avg !== null && [' · promedio ', h('b', m.avg + ' %')], ' · ', h('b', m.green), ' en verde'] : 'Sin registros en este mes.'), S.sel && detail(S.sel, t));
+    h('p.small', { style: 'margin-top:12px' }, m.reg ? [h('b', m.reg), ` de ${m.days.length} días registrados`, m.avg !== null && [' · promedio ', h('b', m.avg + ' %')], ' · ', h('b', m.green), ' en verde'] : 'Sin registros en este mes.'), hint && !st.sel && h('p.tiny', { style: 'margin-top:8px' }, hint), st.sel && detail(st.sel, t, D, extra));
 }
-function detail(d, t) {
-  const i = d > t ? null : F.dayInfo(db, d, t), ok = i?.reg, title = h('div.row.between', h('b', cap(fmt.long(d))), ok && i.pct !== null && h('span.tag.' + { v: 'good', n: 'warn', r: 'bad' }[F.tone(i.pct)], i.pct + ' %'));
+function detail(d, t, D, extra) {
+  const i = d > t ? null : F.dayInfo(D, d, t), rec = D.idx('fday', d), ok = i?.reg, title = h('div.row.between', h('b', cap(fmt.long(d))), ok && i.pct !== null && h('span.tag.' + { v: 'good', n: 'warn', r: 'bad' }[F.tone(i.pct)], i.pct + ' %'));
   if (!ok) return h('div.fsub', title, h('p.muted.small', d > t ? 'Ese día todavía no llega.' : 'Ese día no se registró nada.'));
   const list = (label, l) => h('div', h('span.lbl', label), h('p.small', l.length ? l.join(' · ') : 'Ninguno'));
-  return h('div.fsub', title, h('div', h('span.lbl', 'Hábitos'), i.hab.length ? i.hab.map(x => h('div.row.small' + (x.ok ? '' : '.off'), { style: 'padding:3px 0' }, icon(x.ok ? 'check' : 'minus', 16), h('span.grow', x.n, !x.ok && h('span.muted', ' (no cumplido)')))) : h('p.small', 'Ninguno')), list('Ejercicios hechos', i.ej), list('Comidas cumplidas', i.com.map(k => MEAL_NAMES[k])), h('div', h('span.lbl', 'Resumen del día'), h('p.small', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, i.res || 'Sin resumen escrito.')));
+  return h('div.fsub', title, h('div', h('span.lbl', 'Hábitos'), i.hab.length ? i.hab.map(x => h('div.row.small' + (x.ok ? '' : '.off'), { style: 'padding:3px 0' }, icon(x.ok ? 'check' : 'minus', 16), h('span.grow', x.n, !x.ok && h('span.muted', ' (no cumplido)')))) : h('p.small', 'Ninguno')), list('Ejercicios hechos', i.ej), list('Comidas cumplidas', i.com.map(k => MEAL_NAMES[k])), h('div', h('span.lbl', 'Resumen del día'), h('p.small', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, i.res || 'Sin resumen escrito.')), rec?.mia > 0 && h('div', h('span.lbl', 'Calificación propia'), stars(rec.mia)), extra ? extra(i, d) : coachNote(rec));
 }
+const coachNote = rec => rec && (rec.nota > 0 || rec.coment) && h('div.advice', h('div.aic', icon('user', 18)), h('div.grow', h('p', 'Tu entrenador'), rec.nota > 0 && stars(rec.nota), rec.coment && h('small', { style: 'margin-bottom:0;white-space:pre-wrap;overflow-wrap:anywhere' }, rec.coment)));
+/** Lo último que dejó el entrenador en la semana, para que no haya que buscarlo en el calendario. */
+function lastNote(t) { const r = db.fday.filter(x => x.date <= t && diffDays(x.date, t) < 7 && (x.nota > 0 || x.coment)).sort((a, b) => a.date < b.date ? 1 : -1)[0]; return r && h('section.card', head(r.date === t ? 'Sobre tu día de hoy' : `Sobre tu ${fmt.long(r.date)}`), coachNote(r)); }
 function challengeView({ today: t }) {
-  const i = F.dayInfo(db, t, t), was = store.settings().retofit;
-  return [top('Mi reto', 'Marca lo de hoy y mira cómo vas.'), h('div.grid.fgrid', h('div.col', { style: 'gap:16px' }, hero(t), canBring && !was && h('section.card.row.wrap', h('div.grow', { style: 'min-width:200px' }, h('b', '¿Tienes datos en RETOFIT?'), h('p.small.muted', 'Se copian a Cénit. Allá no se borra nada.')), btn('', 'Traer mis datos', bringSheet, 'download')), dayParts(i), habits(t, i)), h('div.col', { style: 'gap:12px' }, calendar(t), canBring && was && h('button.linkish', { type: 'button', style: 'align-self:flex-start', onclick: safe(bringSheet) }, 'Volver a traer mis datos de RETOFIT')))];
+  const i = F.dayInfo(db, t, t);
+  return [top('Mi reto', 'Marca lo de hoy y mira cómo vas.'), h('div.grid.fgrid', h('div.col', { style: 'gap:16px' }, hero(t), lastNote(t), dayParts(i), habits(t, i)), h('div.col', { style: 'gap:12px' }, calendar(t)))];
 }
 
 // ── Rutina y comida
 const dayName = n => DAYS[n - 1].toLowerCase();
-function dayPicker(has) { return h('div.field', h('span.lbl', 'Día que estás editando'), h('div.days7', D1.map((l, i) => h('button' + (S.day === i + 1 ? '.on' : '') + (has(i + 1) ? '.full' : ''), { type: 'button', 'aria-label': DAYS[i] + (has(i + 1) ? ', con plan' : ''), 'aria-pressed': String(S.day === i + 1), onclick: () => { S.day = i + 1; lockRender(); } }, l))), h('small.hint', `${DAYS[S.day - 1]}. El punto indica los días que ya tienen plan.`)); }
+export function dayPicker(has, st = S) { return h('div.field', h('span.lbl', 'Día que estás editando'), h('div.days7', D1.map((l, i) => h('button' + (st.day === i + 1 ? '.on' : '') + (has(i + 1) ? '.full' : ''), { type: 'button', 'aria-label': DAYS[i] + (has(i + 1) ? ', con plan' : ''), 'aria-pressed': String(st.day === i + 1), onclick: () => { st.day = i + 1; lockRender(); } }, l))), h('small.hint', `${DAYS[st.day - 1]}. El punto indica los días que ya tienen plan.`)); }
 /** Copiar a otros días. `full(n)`: ¿ese día tiene algo escrito que se perdería? Los días marcados viven en S: la pantalla puede redibujarse. */
-function copier(what, full, fn) {
-  const from = S.day; if (S.copy.key !== what + from) S.copy = { key: what + from, days: new Set() }; const set = S.copy.days;
+export function copier(what, full, fn) {
+  const st = fn.st || S, from = st.day, key = what + from; if (st.copy.key !== key && !st.copy[key]) { if (st === S) st.copy = { key, days: new Set() }; else st.copy[key] = new Set(); } const set = st === S ? st.copy.days : st.copy[key];
   const g = h('div.days7', D1.map((l, i) => h('button' + (set.has(i + 1) ? '.on' : ''), { type: 'button', disabled: i + 1 === from, 'aria-label': DAYS[i] + (i + 1 === from ? ' (es este)' : ''), 'aria-pressed': String(set.has(i + 1)), onclick: e => { const b = e.currentTarget, on = b.classList.toggle('on'); b.setAttribute('aria-pressed', String(on)); on ? set.add(i + 1) : set.delete(i + 1); } }, l)));
-  const run = async () => { const l = [...set].sort(); if (!l.length) throw new Error('Marca a qué días copiarla.'); fn.read(); const lose = l.filter(full); if (lose.length && !await confirmBox('Copiar a otros días', `Se reemplaza lo que ya tienes en: ${lose.map(dayName).join(', ')}.`, 'Copiar')) return; const src = fn.read(); fn.save(); for (const n of l) fn.write(n, src); set.clear(); A.planChanged(); toast(`Copiado a ${l.length} ${l.length === 1 ? 'día' : 'días'}`); lockRender(); };
+  const run = async () => { const l = [...set].sort(); if (!l.length) throw new Error('Marca a qué días copiarla.'); fn.read(); const lose = l.filter(full); if (lose.length && !await confirmBox('Copiar a otros días', `Se reemplaza lo que ya tienes en: ${lose.map(dayName).join(', ')}.`, 'Copiar')) return; const src = fn.read(); if (fn.run) { await fn.run(l, src); set.clear(); return lockRender(); } fn.save(); for (const n of l) fn.write(n, src); set.clear(); A.planChanged(); toast(`Copiado a ${l.length} ${l.length === 1 ? 'día' : 'días'}`); lockRender(); };
   return h('div.fsub', h('span.lbl', `Copiar ${what} a otros días`), g, btn('', 'Copiar a los días marcados', run, 'copy', { style: 'align-self:flex-start' }));
 }
 function routineView({ today: t }) {
@@ -154,17 +159,19 @@ function measuresView({ today: t }) {
 // ── Fotos. Viven en el espacio privado de la cuenta; en el dispositivo solo están en memoria mientras el módulo está abierto.
 const urls = new Map(); let gen = 0;
 lock.whenLocked(() => { gen++; for (const u of urls.values()) if (typeof u === 'string') URL.revokeObjectURL(u); urls.clear(); S.editing = false; S.sel = null; S.cmp = null; document.querySelector('.lupa')?.remove(); });
-function load(f) {
+function load(f, owner) {
   const had = urls.get(f.file.id); if (had) return had; const g = gen;
-  const p = api.fileBlob(f.file).then(b => { if (g !== gen) throw new Error('bloqueado'); const u = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); urls.set(f.file.id, u); return u; }).catch(e => { if (g === gen) urls.delete(f.file.id); throw e; });
+  const p = api.fileBlob(f.file, owner).then(b => { if (g !== gen) throw new Error('bloqueado'); const u = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); urls.set(f.file.id, u); return u; }).catch(e => { if (g === gen) urls.delete(f.file.id); throw e; });
   urls.set(f.file.id, p); return p;
 }
-function frame(f, label) {
+function frame(f, label, owner) {
   const box = h('span.foto', h('span.foto-w8', icon('eye', 22)), label && h('span.fcap', label)), put = u => { const im = h('img', { src: u, alt: label || fmt.full(f.date), onerror: () => im.replaceWith(h('span.foto-w8', 'No se pudo mostrar esta foto')) }); box.querySelector('.foto-w8')?.replaceWith(im); };
-  const u = load(f); if (typeof u === 'string') put(u); else u.then(put, e => { const w = box.querySelector('.foto-w8'); if (w) w.textContent = e.network || !navigator.onLine ? 'Necesitas conexión para verla' : e.message === 'bloqueado' ? '' : e.message; }); return box;
+  const u = load(f, owner); if (typeof u === 'string') put(u); else u.then(put, e => { const w = box.querySelector('.foto-w8'); if (w) w.textContent = e.network || !navigator.onLine ? 'Necesitas conexión para verla' : e.message === 'bloqueado' ? '' : e.message; }); return box;
 }
-function zoom(f, label) {
-  const from = document.activeElement, close = () => { d.close(); }, d = h('dialog.lupa', { 'aria-label': label, onclick: close, onclose: () => { d.remove(); from?.focus?.({ preventScroll: true }); } }, h('p', `${label} · ${fmt.full(f.date)}`), frame(f), h('button.icon-btn', { type: 'button', 'aria-label': 'Cerrar foto' }, icon('x')));
+/** Foto que se amplía al tocarla. `owner`: de quién es, si la mira su entrenador. */
+export const photo = (f, label, owner) => h('div.foto-w', h('button', { type: 'button', 'aria-label': `Ampliar ${label}`, onclick: () => zoom(f, label, owner) }, frame(f, label, owner)));
+function zoom(f, label, owner) {
+  const from = document.activeElement, close = () => { d.close(); }, d = h('dialog.lupa', { 'aria-label': label, onclick: close, onclose: () => { d.remove(); from?.focus?.({ preventScroll: true }); } }, h('p', `${label} · ${fmt.full(f.date)}`), frame(f, null, owner), h('button.icon-btn', { type: 'button', 'aria-label': 'Cerrar foto' }, icon('x')));
   document.body.append(d); d.showModal();
 }
 export const shrink = file => new Promise((ok, no) => {
@@ -204,6 +211,7 @@ function photosView() {
 }
 
 let lockRender = () => {};
+export const drawWith = fn => { lockRender = fn; };
 const guard = view => ctx => { lockRender = ctx.render; return lock.isOpen() ? h('div', view(ctx)) : lock.pinView(); };
 export const fisico = guard(challengeView), rutina = guard(routineView), comida = guard(mealsView), medidas = guard(measuresView), fotos = guard(photosView);
 /** Al salir de una pantalla se olvida qué día se estaba editando. */

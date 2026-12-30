@@ -7,7 +7,7 @@ import * as A from '../actions.js';
 import { fromRetofit, same, mealKeys } from '../domain/fisico.js';
 import { fmt } from '../domain/dates.js';
 
-export const canBring = api.mode === 'supabase' && !!api.hub;
+export const canBring = api.mode === 'supabase';
 async function all(table, select = '*', extra = '') { const out = []; for (let n = 0; n < 50; n++) { const l = await api.retofit(table, select, `${extra}&order=id&limit=500&offset=${n * 500}`); out.push(...l); if (l.length < 500) break; } return out; }
 async function readAll() {
   const [retos, dias, medidas, rutinas, alimentacion, fotos, habitos_plan] = await Promise.all([all('retos', '*', '&activo=eq.true'), all('dias'), all('medidas'), all('rutinas'), all('alimentacion'), all('fotos', 'id,slot,angulo,fecha'), api.retofit('habitos_plan')]);

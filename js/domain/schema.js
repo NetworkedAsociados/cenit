@@ -87,7 +87,7 @@ export const TYPES = {
   reto: { name: req(80), days: int(1, 3650), start: date },
   frut: { dow: int(1, 7), title: str(80), items: names },
   fcom: { dow: int(1, 7), ...Object.fromEntries([...MEALS.map(([k]) => k), 'notas'].map(k => [k, str(2000)])) },
-  fday: { date, plan: obj({ hab: arr(obj({ id: ref, n: str(200), ok: bool, t: num(0.01) }), 100), ej: names, com: meals }), ej: names, com: meals, res: str(5000), saved: bool, imp: bool, pct: nul(int(0, 100)) },
+  fday: { date, plan: obj({ hab: arr(obj({ id: ref, n: str(200), ok: bool, t: num(0.01) }), 100), ej: names, com: meals }), ej: names, com: meals, res: str(5000), saved: bool, imp: bool, pct: nul(int(0, 100)), mia: int(0, 5), nota: int(0, 5), coment: str(1000) },
   medida: { date, ...Object.fromEntries(FIELDS.map(([k]) => [k, nul(num(0.1, 500))])), note: str(500) },
   foto: { kind: one('antes', 'prog'), angle: one('frente', 'espalda', 'perfil'), date, file: obj({ id, name: str(200), size: num() }) }
 };
@@ -118,7 +118,7 @@ export const DEFAULTS = {
   session: { taskId: null, areaId: null, planned: null, interruptions: [], done: false },
   day: { top: [], startedAt: null, endedAt: null, intention: '', mood: null, energy: null, rating: null, emotions: [], reasons: {}, impact: '', closer: '', learned: '', improve: '', grateful: '', achieved: '', notes: '' },
   rating: { values: {} }, tx: { kind: 'expense', category: '', note: '', goalId: null, debtId: null, billId: null, billDate: null }, budget: {}, bill: { kind: 'expense', repeat: 'month', category: '', active: true, until: null }, debt: { rate: null, minPay: null, dueDay: null }, unlock: {}, dismiss: {},
-  reto: { days: 30 }, frut: { title: '', items: [] }, fcom: { desayuno: '', media: '', almuerzo: '', onces: '', cena: '', notas: '' }, fday: { ej: [], com: [], res: '', saved: false, imp: false, pct: null }, medida: { ...Object.fromEntries(FIELDS.map(([k]) => [k, null])), note: '' }, foto: {}
+  reto: { days: 30 }, frut: { title: '', items: [] }, fcom: { desayuno: '', media: '', almuerzo: '', onces: '', cena: '', notas: '' }, fday: { ej: [], com: [], res: '', saved: false, imp: false, pct: null, mia: 0, nota: 0, coment: '' }, medida: { ...Object.fromEntries(FIELDS.map(([k]) => [k, null])), note: '' }, foto: {}
 };
 export const MODULES = {
   goals: ['Objetivos', 'Metas medibles conectadas con tu día a día'], habits: ['Hábitos', 'Rutinas con constancia y rachas flexibles'],
@@ -127,9 +127,8 @@ export const MODULES = {
   wheel: ['Rueda de la vida', 'Equilibrio entre las áreas que tú elijas'], game: ['Niveles y logros', 'Misiones, experiencia e insignias'],
   fisico: ['Cambio físico', 'Tu reto con rutina, comida, medidas y fotos, protegido con un PIN']
 };
-/** Módulos que vienen apagados: hay que encenderlos en Ajustes. */
-export const OPT_IN = ['fisico'];
-export const moduleOn = (settings, m) => OPT_IN.includes(m) ? settings.modules?.[m] === true : settings.modules?.[m] !== false;
+/** Todos vienen encendidos; cada quien apaga lo que no use en Ajustes. */
+export const moduleOn = (settings, m) => settings.modules?.[m] !== false;
 export const AREAS = [['salud', 'Salud física', 'heart'], ['emocional', 'Bienestar emocional', 'smile'], ['finanzas', 'Finanzas personales', 'wallet'], ['trabajo', 'Trabajo', 'briefcase'], ['emprendimiento', 'Emprendimiento', 'rocket'], ['educacion', 'Educación', 'book'], ['familia', 'Familia', 'home'], ['relaciones', 'Relaciones personales', 'users'], ['desarrollo', 'Desarrollo personal', 'sprout'], ['descanso', 'Recreación y descanso', 'sun']];
 export const IMPORTANCE = { 1: 'Baja', 2: 'Media', 3: 'Alta', 4: 'Clave' };
 export const LEVEL3 = { 1: 'Baja', 2: 'Media', 3: 'Alta' };

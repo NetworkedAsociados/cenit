@@ -1,12 +1,18 @@
 // Cambio físico: cálculos puros (sin pantalla ni red). Los hábitos del reto son hábitos normales de Cénit con la marca `reto`.
 import { addDays, diffDays, dow, isDate, monthEnd, monthStart, range } from './dates.js';
 import { active, doneOn, isScheduled, logOf } from './habits.js';
-import { FIELDS, MEALS } from './schema.js';
+import { DEFAULTS, FIELDS, MEALS } from './schema.js';
 
 export { FIELDS, MEALS };
 export const MEAL_NAMES = Object.fromEntries(MEALS);
 export const ANGLES = [['frente', 'Frente', 'de frente'], ['espalda', 'Espalda', 'de espaldas'], ['perfil', 'Perfil', 'de perfil']];
 const by = (db, type, id) => db.idx ? db.idx(type, id) : db[type].find(x => x.id === id);
+/** Base en memoria con los registros de otra persona, para que el entrenador use los mismos cálculos. */
+export function dbOf(records) {
+  const out = {}, maps = {}; for (const t of ['reto', 'frut', 'fcom', 'fday', 'habit', 'hlog', 'medida', 'foto']) { out[t] = []; maps[t] = new Map(); }
+  for (const r of records) if (out[r.type]) { const x = { ...structuredClone(DEFAULTS[r.type] || {}), ...r.data, id: r.id }; out[r.type].push(x); maps[r.type].set(r.id, x); }
+  out.idx = (t, id) => maps[t]?.get(id); return out;
+}
 const clean = s => String(s || '').trim();
 export const same = (a, b) => clean(a).toLocaleLowerCase('es') === clean(b).toLocaleLowerCase('es');
 export const tone = p => p >= 80 ? 'v' : p >= 50 ? 'n' : 'r';

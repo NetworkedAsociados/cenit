@@ -1,5 +1,5 @@
 // Organización del menú. Cada fila es una entrada; la primera ruta es la principal y las demás, sus secciones.
-export const MENU = [['today', 'focus', 'review'], ['agenda', 'tasks', 'inbox'], ['fisico', 'rutina', 'comida', 'medidas', 'fotos'], ['habits'], ['goals', 'projects', 'areas'], ['progress'], ['journal'], ['finance']];
+export const MENU = [['today', 'focus', 'review'], ['agenda', 'tasks', 'inbox'], ['fisico', 'rutina', 'comida', 'medidas', 'fotos', 'entrenador'], ['habits'], ['goals', 'projects', 'areas'], ['progress'], ['journal'], ['finance']];
 export const FOOT = ['assistant', 'settings'];
 /** Nombre de la sección principal cuando se muestra junto a sus hermanas (la entrada conserva el nombre general). */
 export const LEAD = { today: 'Mi día', agenda: 'Calendario', goals: 'Mis objetivos', fisico: 'Mi reto' };

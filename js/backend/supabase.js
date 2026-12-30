@@ -96,9 +96,9 @@ export function create(cfg, env = {}) {
     if (!r.ok || !d.access_token) throw d.error_code === 'invalid_credentials' || /invalid login/i.test(d.msg || d.error_description || '') ? err(wrong, 401) : authErr(r, d);
     return d;
   }
-  const mine = id => { if (!/^[\w-]{1,64}$/.test(String(id))) throw err('Ese archivo ya no existe.', 404); return `/storage/v1/object/${BUCKET}/${ses.user.id}/${id}`; };
-  async function fileBlob(f) {
-    await token(); const r = await authed('GET', mine(f.id).replace(`/object/${BUCKET}/`, `/object/authenticated/${BUCKET}/`), { cache: 'no-store' }); // no deja copia en la memoria del navegador
+  const mine = (id, owner = ses.user.id) => { if (!/^[\w-]{1,64}$/.test(String(id)) || !/^[\w-]{1,64}$/.test(owner)) throw err('Ese archivo ya no existe.', 404); return `/storage/v1/object/${BUCKET}/${owner}/${id}`; };
+  async function fileBlob(f, owner) { // `owner`: la persona a la que se entrena, si las fotos son suyas
+    await token(); const r = await authed('GET', mine(f.id, owner).replace(`/object/${BUCKET}/`, `/object/authenticated/${BUCKET}/`), { cache: 'no-store' }); // no deja copia en la memoria del navegador
     if (!r.ok) throw r.status >= 500 || r.status === 429 ? err(MSG.net, r.status) : err(r.status === 401 ? MSG.out : 'Ese archivo ya no existe.', r.status === 401 ? 401 : 404);
     return r.blob();
   }
@@ -182,6 +182,12 @@ export function create(cfg, env = {}) {
     },
     async removeFile(id) { await token(); const r = await authed('DELETE', mine(id)); if (r.status === 401) throw err(MSG.out, 401); if (r.status >= 500 || r.status === 429) throw err('No se pudo eliminar el archivo. Inténtalo de nuevo.', r.status); return { ok: true }; },
     fileBlob,
+    // Entrenador opcional de Cambio físico (supabase/entrenador.sql)
+    coach: {
+      state: () => rpc('cenit_coach_state', {}), code: (measures, photos) => rpc('cenit_coach_code', { p_measures: measures, p_photos: photos }),
+      share: (measures, photos) => rpc('cenit_coach_share', { p_measures: measures, p_photos: photos }), end: client => rpc('cenit_coach_end', client ? { p_client: client } : {}),
+      accept: code => rpc('cenit_coach_accept', { p_code: String(code || '') }), read: client => rpc('cenit_coach_read', { p_client: client }), write: (client, ops) => rpc('cenit_coach_write', { p_client: client, p_ops: ops })
+    },
     async download(f) { // siempre como descarga: un HTML adjunto nunca se abre dentro de la aplicación
       const url = URL.createObjectURL(new Blob([await fileBlob(f)], { type: 'application/octet-stream' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: f.name || 'archivo' });
