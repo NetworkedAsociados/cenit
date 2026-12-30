@@ -9,6 +9,7 @@ import { active as activeHabits, doneOn, isScheduled } from './domain/habits.js'
 import { newUnlocks } from './domain/game.js';
 import { upcoming } from './domain/finance.js';
 import { MODULES } from './domain/schema.js';
+import { FOOT, LEAD, entries, entryOf, mobileMenu } from './domain/menu.js';
 import { on, go } from './common.js';
 import { createSheet } from './forms.js';
 import authView from './views/auth.js';
@@ -30,13 +31,13 @@ import finance from './views/finance.js';
 import assistant from './views/assistant.js';
 import settingsView from './views/settings.js';
 
-const R = { // ruta → [título, icono, vista, módulo, grupo]
-  today: ['Hoy', 'sun', today, null, 0], agenda: ['Agenda', 'calendar', agenda, null, 0], tasks: ['Actividades', 'check', tasks, null, 0], inbox: ['Bandeja', 'inbox', inbox, null, 0],
-  goals: ['Objetivos', 'target', goals, 'goals', 1], habits: ['Hábitos', 'repeat', habits, 'habits', 1], projects: ['Proyectos', 'folder', projects, 'projects', 1], areas: ['Áreas de vida', 'wheel', areas, 'wheel', 1],
-  focus: ['Concentración', 'timer', focus, 'focus', 2], review: ['Cerrar el día', 'moon', review, null, 2], progress: ['Progreso', 'chart', progress, null, 2], journal: ['Diario y notas', 'book', journal, 'journal', 2], finance: ['Finanzas', 'wallet', finance, 'finance', 2],
-  assistant: ['Asistente', 'sparkle', assistant, null, 3], settings: ['Ajustes', 'settings', settingsView, null, 3]
+const R = { // ruta → [título, icono, vista, módulo, descripción]
+  today: ['Hoy', 'sun', today], agenda: ['Agenda', 'calendar', agenda], tasks: ['Actividades', 'check', tasks], inbox: ['Bandeja', 'inbox', inbox],
+  goals: ['Objetivos', 'target', goals, 'goals'], habits: ['Hábitos', 'repeat', habits, 'habits', 'Tus rutinas y su constancia'], projects: ['Proyectos', 'folder', projects, 'projects'], areas: ['Áreas de vida', 'wheel', areas, 'wheel'],
+  focus: ['Concentración', 'timer', focus, 'focus'], review: ['Cerrar el día', 'moon', review], progress: ['Progreso', 'chart', progress, null, 'Resumen, informes y logros'], journal: ['Diario y notas', 'book', journal, 'journal', 'Lo que piensas y aprendes'], finance: ['Finanzas', 'wallet', finance, 'finance', 'Lo que entra, sale y vence'],
+  assistant: ['Asistente', 'sparkle', assistant, null, 'Propuestas para tu día'], settings: ['Ajustes', 'settings', settingsView, null, 'Cuenta, módulos y apariencia']
 };
-const GROUPS = [null, 'Organizar', 'Medir y mejorar', null];
+const visible = k => !R[k][3] || on(R[k][3]);
 const root = document.getElementById('app');
 let shell, mainEl, lastMin = -1, dev = false, booted = false, lastRoute = '', enterT;
 const parse = () => { const [path, q] = location.hash.replace(/^#\/?/, '').split('?'); const [name, id] = path.split('/'); return { name: R[name] ? name : 'today', id: id ? decodeURIComponent(id) : null, q: new URLSearchParams(q || '') }; };
@@ -51,18 +52,36 @@ function syncBadge() {
   const [ic, text, warn] = i.error ? ['alert', i.error, 1] : i.status === 'auth' ? ['lock', 'Sesión vencida', 1] : off ? ['offline', i.pending ? `Sin conexión · ${i.pending} ${i.pending === 1 ? 'cambio guardado' : 'cambios guardados'} aquí` : 'Sin conexión · todo guardado aquí', 1] : i.status === 'retry' ? ['offline', i.pending ? `Sin respuesta del servidor · ${i.pending} ${i.pending === 1 ? 'cambio guardado' : 'cambios guardados'} aquí; se reintenta solo` : 'Sin respuesta del servidor · se reintenta solo', 1] : i.held ? ['alert', `Cuenta sin espacio · ${i.held} ${i.held === 1 ? 'cambio guardado' : 'cambios guardados'} solo aquí`, 1] : i.pending || i.status === 'syncing' ? ['refresh', 'Sincronizando…'] : ['cloud', 'Sincronizado'];
   return h('span.sync' + (warn ? '.warn' : ''), { role: 'status', title: text }, icon(ic, 15), h('span', text));
 }
+const pendingInbox = () => db.inbox.filter(x => x.status === 'open').length;
+const count = n => n > 0 && h('span.count', { 'aria-label': `${n} por procesar` }, n);
+const sectionName = (g, k) => k === g[0] && LEAD[k] || R[k][0];
+// Entradas que la persona dejó desplegadas en este dispositivo (la sección donde está siempre se ve abierta).
+const opened = () => { try { return JSON.parse(localStorage.getItem('cenit.menu') || '[]'); } catch { return []; } };
+function navEntry(g, cur) {
+  const [lead] = g, [title, ic] = R[lead], here = g.includes(cur), n = g.includes('inbox') ? pendingInbox() : 0;
+  if (g.length === 1) return h('a' + (here ? '.on' : ''), { href: '#/' + lead, 'aria-current': here ? 'page' : null }, icon(ic), title, count(n));
+  const open = here || opened().includes(lead), id = 'nav-' + lead;
+  const box = h('div.nav-group' + (open ? '.open' : '') + (here ? '.here' : ''),
+    h('div.nav-top', h('a', { href: '#/' + lead }, icon(ic), title, count(n)),
+      !here && h('button.nav-tog', { type: 'button', 'aria-expanded': String(open), 'aria-controls': id, 'aria-label': `Secciones de ${title}`, title: 'Ver secciones', onclick: e => { const o = box.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o)); try { localStorage.setItem('cenit.menu', JSON.stringify(o ? [...opened(), lead] : opened().filter(k => k !== lead))); } catch {} } }, icon('down', 14))),
+    h('div.nav-sub', { id }, g.map(k => h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, sectionName(g, k), k === 'inbox' && count(n)))));
+  return box;
+}
 function nav(cur) {
-  const link = k => { const [title, ic] = R[k], n = k === 'inbox' ? db.inbox.filter(x => x.status === 'open').length : 0; return h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, icon(ic), title, n > 0 && h('span.count', n)); };
-  const keys = Object.keys(R).filter(k => !R[k][3] || on(R[k][3]));
-  return h('nav.side', { 'aria-label': 'Principal' }, h('div.brand', icon('sun', 26), h('span.grow', 'Cénit'), api.hub && h('button.icon-btn', { type: 'button', 'aria-label': 'Cambiar de herramienta', title: 'Cambiar de herramienta', onclick: switchApp }, icon('grid', 18))), h('button.btn.primary.new', { type: 'button', onclick: () => createSheet() }, icon('plus', 18), 'Crear'),
-    [0, 1, 2, 3].map(g => { const l = keys.filter(k => R[k][4] === g); return l.length ? [GROUPS[g] && h('div.sep', GROUPS[g]), g === 3 && h('div.sep', { style: 'margin-top:auto' }), l.map(link)] : null; }), h('div.side-foot', syncBadge()));
+  return h('nav.side', { 'aria-label': 'Principal' }, h('div.brand', icon('sun', 26), h('span.grow', 'Cénit')), h('button.btn.primary.new', { type: 'button', onclick: () => createSheet() }, icon('plus', 18), 'Crear'),
+    entries(visible).map(g => navEntry(g, cur)), h('div.side-foot', FOOT.map(k => navEntry([k], cur)), switchBtn('.switch'), syncBadge()));
+}
+/** En el celular, las secciones hermanas van como pestañas arriba de la pantalla. */
+function tabs(cur) {
+  const g = entryOf(entries(visible), cur); if (!g || g.length < 2) return null;
+  return h('nav.tabs.only-m', { 'aria-label': `Secciones de ${R[g[0]][0]}` }, g.map(k => h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, sectionName(g, k), k === 'inbox' && count(pendingInbox()))));
 }
 // Volver a la pantalla donde se elige herramienta. Los cambios sin sincronizar quedan guardados en este dispositivo.
 function switchApp() { try { sessionStorage.removeItem('cenit.app'); } catch {} history.replaceState(null, '', location.pathname); location.reload(); }
 const switchBtn = cls => api.hub && h('button' + cls, { type: 'button', onclick: switchApp }, icon('grid', 18), 'Cambiar de herramienta');
 function moreSheet() {
-  let sh; const keys = Object.keys(R).filter(k => !['today', 'agenda', 'goals', 'progress'].includes(k) && (!R[k][3] || on(R[k][3])));
-  sh = sheet({ title: 'Más', body: h('div.col', h('div.grid.g2', { style: 'grid-template-columns:repeat(2,1fr);gap:10px' }, keys.map(k => h('a.card.tight.link.row', { href: '#/' + k, style: 'text-decoration:none;color:inherit', onclick: () => sh.close() }, icon(R[k][1]), R[k][0]))), switchBtn('.switch'), syncBadge()) });
+  let sh; const cur = parse().name, row = g => { const k = g[0], [title, ic, , , d] = R[k], here = g.includes(cur); return h('a.more-row' + (here ? '.on' : ''), { href: '#/' + k, 'aria-current': here ? 'page' : null, onclick: () => sh.close() }, h('span.more-ic', icon(ic)), h('span.grow', h('b', title), h('small', d)), icon('right', 16)); };
+  sh = sheet({ title: 'Más', body: h('div', mobileMenu(visible).more.map(row), h('div.more-foot', FOOT.map(k => row([k])), api.hub && h('button.more-row', { type: 'button', onclick: switchApp }, h('span.more-ic', icon('grid')), h('span.grow', h('b', 'Cambiar de herramienta'), h('small', 'Volver a la pantalla de elegir')))), syncBadge()) });
 }
 function render() {
   if (!store.state.ready) return;
@@ -73,9 +92,12 @@ function render() {
   const act = document.activeElement, fk = act?.dataset?.fk, pos = fk && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd] : null, y = scrollY;
   let body; try { body = view({ today: c.date, now: c.min, settings: s, id: r.id, q: r.q, render }); } catch (e) { console.error(e); body = h('div.card', h('h2', 'Esta pantalla tuvo un problema'), h('p.muted', 'Tus datos están a salvo. Detalle técnico: ' + e.message), h('button.btn', { type: 'button', style: 'margin-top:10px', onclick: () => location.reload() }, 'Recargar')); }
   mainEl.replaceChildren(...[info.status === 'auth' && h('div.banner', icon('lock', 18), h('span.grow', 'Tu sesión venció. Tus cambios siguen guardados en este dispositivo; entra de nuevo para sincronizarlos.'), h('button.btn.sm', { type: 'button', onclick: () => location.reload() }, 'Entrar')), body].filter(Boolean));
-  const mob = k => h('a' + (r.name === k ? '.on' : ''), { href: '#/' + k, 'aria-current': r.name === k ? 'page' : null }, icon(R[k][1], 22), R[k][0]);
-  shell.replaceChildren(nav(r.name), h('div', { style: 'min-width:0' }, h('header.topbar', h('div.brand', icon('sun', 22), title), h('a.icon-btn', { href: '#/assistant', 'aria-label': 'Asistente' }, icon('sparkle')), h('button.icon-btn', { type: 'button', 'aria-label': 'Más secciones', onclick: moreSheet }, icon('menu'))), mainEl),
-    h('nav.bottom', { 'aria-label': 'Navegación' }, mob('today'), mob('agenda'), h('button', { type: 'button', 'aria-label': 'Crear', onclick: () => createSheet() }, h('span.fab', { style: 'display:grid;place-items:center' }, icon('plus', 26))), on('goals') ? mob('goals') : mob('tasks'), mob('progress')));
+  const { bar, more } = mobileMenu(visible), inMore = FOOT.includes(r.name) || !!entryOf(more, r.name), inb = pendingInbox();
+  const mob = g => { const k = g[0], here = g.includes(r.name); return h('a' + (here ? '.on' : ''), { href: '#/' + k, 'aria-current': here ? 'page' : null }, h('span.bic', icon(R[k][1], 22), g.includes('inbox') && inb > 0 && h('i.bdot', { role: 'img', 'aria-label': `${inb} en la bandeja` })), R[k][0]); };
+  const side = shell.querySelector('.side')?.scrollTop || 0;
+  shell.replaceChildren(nav(r.name), h('div', { style: 'min-width:0' }, h('header.topbar', h('div.brand', icon('sun', 22), R[entryOf(entries(visible), r.name)?.[0] || r.name][0]), h('a.icon-btn', { href: '#/assistant', 'aria-label': 'Asistente' }, icon('sparkle'))), tabs(r.name), mainEl),
+    h('nav.bottom', { 'aria-label': 'Navegación' }, mob(bar[0]), mob(bar[1]), h('button', { type: 'button', 'aria-label': 'Crear', onclick: () => createSheet() }, h('span.fab', { style: 'display:grid;place-items:center' }, icon('plus', 26))), mob(bar[2]), h('button' + (inMore ? '.on' : ''), { type: 'button', 'aria-haspopup': 'dialog', onclick: moreSheet }, h('span.bic', icon('menu', 22)), 'Más')));
+  shell.querySelector('.side').scrollTop = side;
   document.title = `${title} · Cénit`;
   const rk = r.name + '/' + (r.id || ''); if (rk !== lastRoute) { lastRoute = rk; mainEl.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => mainEl.classList.remove('enter'), 450); }
   if (fk) { const el = mainEl.querySelector(`[data-fk="${CSS.escape(fk)}"]`); if (el) { el.focus({ preventScroll: true }); if (pos) try { el.setSelectionRange(...pos); } catch {} } }
