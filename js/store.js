@@ -2,7 +2,9 @@
 import { TYPES, DEFAULTS, validatePatch } from './domain/schema.js';
 import * as api from './api.js';
 
-const REQ = { task: ['title'], area: ['name'], goal: ['name'], project: ['name'], habit: ['name', 'start'], inbox: ['text'], budget: ['category', 'amount'], bill: ['name', 'due', 'amount'], debt: ['name', 'total'], tx: ['amount', 'date'], measure: ['goalId', 'date', 'delta'] };
+const REQ = { task: ['title'], area: ['name'], goal: ['name'], project: ['name'], habit: ['name', 'start'], inbox: ['text'], budget: ['category', 'amount'], bill: ['name', 'due', 'amount'], debt: ['name', 'total'], tx: ['amount', 'date'], measure: ['goalId', 'date', 'delta'], reto: ['name', 'days', 'start'], medida: ['date'], foto: ['kind', 'angle', 'date', 'file'] };
+// Qué tipos de dato conoce esta versión. Si aparecen tipos nuevos, se vuelve a pedir todo al servidor: la versión anterior los ignoraba al recibirlos.
+const KNOWN = Object.keys(TYPES).sort().join(',');
 const listeners = new Set();
 let idb, user, maps = {}, since = 0, pending = 0, held = 0, syncing = false, timer, backoff = 2000, chan, lastTs = 0;
 export const db = { v: 0, idx: (type, id) => maps[type]?.get(id) };
@@ -23,8 +25,9 @@ function setMem(type, id, data, deleted) {
 }
 async function load() {
   for (const t in TYPES) { db[t] = []; maps[t] = new Map(); }
-  const tx = idb.transaction(['rec', 'out', 'meta']);
-  const [recs, queue, meta] = await Promise.all([p(tx.objectStore('rec').getAll()), p(tx.objectStore('out').getAll()), p(tx.objectStore('meta').get('since'))]);
+  const tx = idb.transaction(['rec', 'out', 'meta'], 'readwrite'), mt = tx.objectStore('meta');
+  let [recs, queue, meta, known] = await Promise.all([p(tx.objectStore('rec').getAll()), p(tx.objectStore('out').getAll()), p(mt.get('since')), p(mt.get('known'))]);
+  if (known !== KNOWN) { mt.put(0, 'since'); mt.put(KNOWN, 'known'); meta = 0; }
   for (const r of recs) if (!r.del && TYPES[r.type]) setMem(r.type, r.id, r.data);
   pending = queue.length; held = queue.filter(o => o.held).length; since = meta || 0;
 }
@@ -61,6 +64,8 @@ function check(type, patch, creating) {
 export function create(type, data, id = uid()) { const v = check(type, { ...data, createdAt: new Date().toISOString() }, true); write(type, id, v); return maps[type].get(id); }
 /** Crea o actualiza (ids deterministas: día, registro de hábito, ocurrencia…) */
 export function put(type, id, patch) { const cur = maps[type]?.get(id); const v = check(type, cur ? patch : { ...patch, createdAt: new Date().toISOString() }, !cur); if (!Object.keys(v).length) return cur; write(type, id, v); return maps[type].get(id); }
+/** ¿Existió y se eliminó? (para no revivirlo al repetir una importación) */
+export const wasRemoved = async (type, id) => !!(await p(idb.transaction('rec').objectStore('rec').get([type, id])))?.del;
 export function remove(type, id) { if (maps[type]?.get(id)) write(type, id, {}, true); }
 /** Recupera lo eliminado. Envía el contenido completo: el servidor pudo haberlo vaciado para liberar espacio. */
 export async function restore(type, id) { const r = await p(idb.transaction('rec').objectStore('rec').get([type, id])); if (r) { setMem(type, id, r.data); write(type, id, r.data, false); } }

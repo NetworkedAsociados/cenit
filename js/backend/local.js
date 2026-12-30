@@ -17,8 +17,10 @@ export default {
   logout: () => post('/api/logout'),
   sync: b => post('/api/sync', b),
   changePassword: b => post('/api/password', b),
+  checkPassword: password => post('/api/password/check', { password }),
   deleteAccount: b => post('/api/account/delete', b),
   upload: file => req('POST', '/api/files', null, { headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) }, body: file }),
   removeFile: id => req('DELETE', `/api/files/${id}`),
+  fileBlob: async f => { let r; try { r = await fetch(`/api/files/${f.id}`, { credentials: 'same-origin', cache: 'no-store' }); } catch { throw Object.assign(new Error('Sin conexión con el servidor.'), { network: true }); } if (!r.ok) throw Object.assign(new Error('Ese archivo ya no existe.'), { status: r.status }); return r.blob(); },
   download: async f => { location.assign(`/api/files/${f.id}`); } // el servidor lo entrega siempre como descarga
 };

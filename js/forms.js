@@ -84,7 +84,7 @@ function habit(rec, { init, onSaved } = {}) {
     h('div.frow', field('Hora habitual', inp(d, 'time', { type: 'time' }, sv)), field('Empieza', inp(d, 'start', { type: 'date' })), field('Área', sel(d, 'areaId', areas()))),
     h('label.row', h('input', { type: 'checkbox', checked: d.reminder, onchange: e => { d.reminder = e.target.checked; } }), 'Recordármelo a esa hora'),
     h('div.field', h('span.lbl', 'Dificultad'), seg(Object.entries(LEVEL3).map(([k, v]) => [+k, v]), d.difficulty, v => { d.difficulty = v; }, 'Dificultad')),
-    on('goals') && field('Objetivo que impulsa', sel(d, 'goalId', goals(), sv, drawFeed)), feed, field('¿Para qué lo haces?', inp(d, 'motivation', { rows: 2, maxlength: 1000 }))
+    on('goals') && field('Objetivo que impulsa', sel(d, 'goalId', goals(), sv, drawFeed)), feed, rec?.reto && field('Detalle en tu reto', inp(d, 'detail', { maxlength: 200 }), 'Se ve debajo del nombre en Cambio físico.'), field('¿Para qué lo haces?', inp(d, 'motivation', { rows: 2, maxlength: 1000 }))
   ], { onSaved, label: 'Hábito creado', clean: d => { d.name = d.name.trim(); if (d.freq === 'days' && !d.days.length) throw new Error('Elige al menos un día.'); if (d.kind === 'binary') { d.target = 1; d.feeds = false; } if (!d.time) d.reminder = false; } });
 }
 function project(rec, { init, onSaved } = {}) {

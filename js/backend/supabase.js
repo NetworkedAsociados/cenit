@@ -35,9 +35,9 @@ export function create(cfg, env = {}) {
   const alive = s => s.expires_at * 1000 - Date.now() > 60000;
   if (!env.storage && typeof addEventListener === 'function') addEventListener('storage', e => { if (e.key === KEY) ses = read(); }); // otra pestaña entró o salió
 
-  async function call(method, path, { body, raw, token, headers } = {}) {
+  async function call(method, path, { body, raw, token, headers, cache } = {}) {
     try {
-      return await doFetch(base + path, { method, headers: { apikey: key, Authorization: `Bearer ${token || key}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+      return await doFetch(base + path, { method, ...(cache ? { cache } : {}), headers: { apikey: key, Authorization: `Bearer ${token || key}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
     } catch { throw err(MSG.net, undefined, { network: true }); }
   }
   const authErr = (r, d) => err(/código de invitación/i.test(d?.msg || d?.message || '') ? AUTH.invite : AUTH[d?.error_code] || (r.status === 429 ? MSG.busy : /already registered/i.test(d?.msg || '') ? AUTH.user_already_exists : /invalid login/i.test(d?.msg || d?.error_description || '') ? AUTH.invalid_credentials : MSG.any), r.status === 429 ? 429 : 400);
@@ -98,8 +98,8 @@ export function create(cfg, env = {}) {
   }
   const mine = id => { if (!/^[\w-]{1,64}$/.test(String(id))) throw err('Ese archivo ya no existe.', 404); return `/storage/v1/object/${BUCKET}/${ses.user.id}/${id}`; };
   async function fileBlob(f) {
-    await token(); const r = await authed('GET', mine(f.id).replace(`/object/${BUCKET}/`, `/object/authenticated/${BUCKET}/`));
-    if (!r.ok) throw err(r.status === 401 ? MSG.out : 'Ese archivo ya no existe.', r.status === 401 ? 401 : 404);
+    await token(); const r = await authed('GET', mine(f.id).replace(`/object/${BUCKET}/`, `/object/authenticated/${BUCKET}/`), { cache: 'no-store' }); // no deja copia en la memoria del navegador
+    if (!r.ok) throw r.status >= 500 || r.status === 429 ? err(MSG.net, r.status) : err(r.status === 401 ? MSG.out : 'Ese archivo ya no existe.', r.status === 401 ? 401 : 404);
     return r.blob();
   }
 
@@ -141,6 +141,18 @@ export function create(cfg, env = {}) {
       await call('POST', '/auth/v1/logout?scope=others', { token: ses.access_token }).catch(() => {});
       return { ok: true };
     },
+    /** Comprueba la contraseña sin cambiar la sesión actual: la que se abre para comprobar se cierra enseguida. */
+    async checkPassword(password) {
+      await token(); const d = await signIn(ses.user.email, password, 'La contraseña no es correcta.');
+      await call('POST', '/auth/v1/logout?scope=local', { token: d.access_token }).catch(() => {});
+      return { ok: true };
+    },
+    /** Lee (nunca escribe) una tabla de RETOFIT, solo las filas de la persona que tiene la sesión. */
+    async retofit(table, select = '*', extra = '') {
+      await token(); const r = await authed('GET', `/rest/v1/${table}?select=${select}&cliente_id=eq.${ses.user.id}${extra}`), d = await r.json().catch(() => null);
+      if (!r.ok || !Array.isArray(d)) throw err(r.status === 401 ? MSG.out : r.status === 404 ? 'RETOFIT no está en este servidor.' : 'No se pudo leer RETOFIT. Inténtalo de nuevo.', r.status);
+      return d;
+    },
     async deleteAccount(b) {
       await token(); save(await signIn(ses.user.email, b.password, 'La contraseña no es correcta.'));
       for (let n = 0; n < 50; n++) { // primero los adjuntos: no se borran solos con la cuenta
@@ -168,7 +180,7 @@ export function create(cfg, env = {}) {
       }
       return { id, name: String(file.name || 'archivo').replace(/[\x00-\x1f"\\/]/g, '_').slice(0, 150), size: file.size };
     },
-    async removeFile(id) { await token(); await authed('DELETE', mine(id)); return { ok: true }; },
+    async removeFile(id) { await token(); const r = await authed('DELETE', mine(id)); if (r.status === 401) throw err(MSG.out, 401); if (r.status >= 500 || r.status === 429) throw err('No se pudo eliminar el archivo. Inténtalo de nuevo.', r.status); return { ok: true }; },
     fileBlob,
     async download(f) { // siempre como descarga: un HTML adjunto nunca se abre dentro de la aplicación
       const url = URL.createObjectURL(new Blob([await fileBlob(f)], { type: 'application/octet-stream' }));

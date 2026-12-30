@@ -13,6 +13,7 @@ import { upcoming } from '../domain/finance.js';
 import { parseQuick } from '../domain/parse.js';
 import { taskRow, overdueSheet, go, on, edit } from '../common.js';
 import { habitRow, todays } from './habits.js';
+import { todayCard } from './fisico.js';
 import { adviceCard, adviceFor } from './assistant.js';
 
 const live = i => i && !['paused', 'delegated', 'skipped'].includes(i.status);
@@ -74,7 +75,8 @@ export default function today(ctx) {
   const xp = xpByDay(db)[t] || 0, lv = level(db);
   const sum = h('section.card', head('Rendimiento de hoy'), h('div.col', h('div', h('div.row.between.small', h('span.muted', 'Carga planificada'), h('b', `${fmt.dur(used)} de ${fmt.dur(cap)}`)), h('div', { style: 'margin-top:5px' }, bar(cap ? used / cap * 100 : 100, { tone: used > cap ? 'bad' : used > cap * .85 ? 'warn' : null, label: 'Carga' })), used > cap && h('p.tiny', { style: 'color:var(--bad);margin-top:4px' }, `Te pasas por ${fmt.dur(used - cap)}. Mejor mover algo que terminar agotado.`)),
     h('div.stats', top.length > 0 && h('div.stat', h('b', `${top.filter(i => i.done).length}/${top.length}`), h('span', 'Prioridades')), on('game') && h('div.stat', h('b', `+${xp}`), h('span', `XP hoy · nivel ${lv.n}`))), h('a.linkish', { href: '#/progress' }, 'Ver mi progreso')));
+  const body = on('fisico') && todayCard(t);
   const main = phase === 'plan' ? [hero, prio, late, agenda] : phase === 'review' || phase === 'closed' ? [hero, sum, late, agenda, prio] : [hero, prio, agenda, late];
-  const side = phase === 'plan' ? [assistant, habits, goals, rem, sum] : phase === 'review' || phase === 'closed' ? [habits, goals, rem, assistant] : [habits, goals, assistant, rem, sum];
+  const side = phase === 'plan' ? [assistant, body, habits, goals, rem, sum] : phase === 'review' || phase === 'closed' ? [body, habits, goals, rem, assistant] : [body, habits, goals, assistant, rem, sum];
   return h('div', h('div.page-head', h('div', h('p.eyebrow.dim', { style: 'margin:0 0 2px' }, fmt.long(t)), h('h1', `${hi}${s.name ? ', ' + s.name : ''}`))), h('div.grid.today', h('div.col', { style: 'gap:16px' }, main), h('div.col', { style: 'gap:16px' }, side)));
 }

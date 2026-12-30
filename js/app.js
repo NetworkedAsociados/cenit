@@ -9,7 +9,7 @@ import { active as activeHabits, doneOn, isScheduled } from './domain/habits.js'
 import { newUnlocks } from './domain/game.js';
 import { upcoming } from './domain/finance.js';
 import { MODULES } from './domain/schema.js';
-import { FOOT, LEAD, entries, entryOf, mobileMenu } from './domain/menu.js';
+import { FOOT, LEAD, MENU, SHORT, TAB, entries, entryOf, mobileMenu } from './domain/menu.js';
 import { on, go } from './common.js';
 import { createSheet } from './forms.js';
 import authView from './views/auth.js';
@@ -30,16 +30,20 @@ import journal from './views/journal.js';
 import finance from './views/finance.js';
 import assistant from './views/assistant.js';
 import settingsView from './views/settings.js';
+import { fisico, rutina, comida, medidas, fotos, leave as leaveFisico } from './views/fisico.js';
+import * as lock from './lock.js';
 
 const R = { // ruta → [título, icono, vista, módulo, descripción]
   today: ['Hoy', 'sun', today], agenda: ['Agenda', 'calendar', agenda], tasks: ['Actividades', 'check', tasks], inbox: ['Bandeja', 'inbox', inbox],
+  fisico: ['Cambio físico', 'flame', fisico, 'fisico', 'Tu reto, medidas y fotos'], rutina: ['Rutina', 'bolt', rutina, 'fisico'], comida: ['Comida', 'cup', comida, 'fisico'], medidas: ['Medidas', 'scale', medidas, 'fisico'], fotos: ['Fotos', 'eye', fotos, 'fisico'],
   goals: ['Objetivos', 'target', goals, 'goals'], habits: ['Hábitos', 'repeat', habits, 'habits', 'Tus rutinas y su constancia'], projects: ['Proyectos', 'folder', projects, 'projects'], areas: ['Áreas de vida', 'wheel', areas, 'wheel'],
   focus: ['Concentración', 'timer', focus, 'focus'], review: ['Cerrar el día', 'moon', review], progress: ['Progreso', 'chart', progress, null, 'Resumen, informes y logros'], journal: ['Diario y notas', 'book', journal, 'journal', 'Lo que piensas y aprendes'], finance: ['Finanzas', 'wallet', finance, 'finance', 'Lo que entra, sale y vence'],
   assistant: ['Asistente', 'sparkle', assistant, null, 'Propuestas para tu día'], settings: ['Ajustes', 'settings', settingsView, null, 'Cuenta, módulos y apariencia']
 };
 const visible = k => !R[k][3] || on(R[k][3]);
+const PRIVATE = MENU.find(g => g[0] === 'fisico'); // pantallas detrás del PIN
 const root = document.getElementById('app');
-let shell, mainEl, lastMin = -1, dev = false, booted = false, lastRoute = '', enterT;
+let shell, mainEl, lastMin = -1, dev = false, booted = false, lastRoute = '', lastDay = '', enterT;
 const parse = () => { const [path, q] = location.hash.replace(/^#\/?/, '').split('?'); const [name, id] = path.split('/'); return { name: R[name] ? name : 'today', id: id ? decodeURIComponent(id) : null, q: new URLSearchParams(q || '') }; };
 
 function theme() {
@@ -73,8 +77,8 @@ function nav(cur) {
 }
 /** En el celular, las secciones hermanas van como pestañas arriba de la pantalla. */
 function tabs(cur) {
-  const g = entryOf(entries(visible), cur); if (!g || g.length < 2) return null;
-  return h('nav.tabs.only-m', { 'aria-label': `Secciones de ${R[g[0]][0]}` }, g.map(k => h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, sectionName(g, k), k === 'inbox' && count(pendingInbox()))));
+  const g = entryOf(entries(visible), cur); if (!g || g.length < 2 || (g[0] === 'fisico' && !lock.isOpen())) return null;
+  return h('nav.tabs.only-m' + (g.length > 4 ? '.many' : ''), { 'aria-label': `Secciones de ${R[g[0]][0]}` }, g.map(k => h('a' + (k === cur ? '.on' : ''), { href: '#/' + k, 'aria-current': k === cur ? 'page' : null }, TAB[k] || sectionName(g, k), k === 'inbox' && count(pendingInbox()))));
 }
 // Volver a la pantalla donde se elige herramienta. Los cambios sin sincronizar quedan guardados en este dispositivo.
 function switchApp() { try { sessionStorage.removeItem('cenit.app'); } catch {} history.replaceState(null, '', location.pathname); location.reload(); }
@@ -93,7 +97,7 @@ function render() {
   let body; try { body = view({ today: c.date, now: c.min, settings: s, id: r.id, q: r.q, render }); } catch (e) { console.error(e); body = h('div.card', h('h2', 'Esta pantalla tuvo un problema'), h('p.muted', 'Tus datos están a salvo. Detalle técnico: ' + e.message), h('button.btn', { type: 'button', style: 'margin-top:10px', onclick: () => location.reload() }, 'Recargar')); }
   mainEl.replaceChildren(...[info.status === 'auth' && h('div.banner', icon('lock', 18), h('span.grow', 'Tu sesión venció. Tus cambios siguen guardados en este dispositivo; entra de nuevo para sincronizarlos.'), h('button.btn.sm', { type: 'button', onclick: () => location.reload() }, 'Entrar')), body].filter(Boolean));
   const { bar, more } = mobileMenu(visible), inMore = FOOT.includes(r.name) || !!entryOf(more, r.name), inb = pendingInbox();
-  const mob = g => { const k = g[0], here = g.includes(r.name); return h('a' + (here ? '.on' : ''), { href: '#/' + k, 'aria-current': here ? 'page' : null }, h('span.bic', icon(R[k][1], 22), g.includes('inbox') && inb > 0 && h('i.bdot', { role: 'img', 'aria-label': `${inb} en la bandeja` })), R[k][0]); };
+  const mob = g => { const k = g[0], here = g.includes(r.name); return h('a' + (here ? '.on' : ''), { href: '#/' + k, 'aria-current': here ? 'page' : null }, h('span.bic', icon(R[k][1], 22), g.includes('inbox') && inb > 0 && h('i.bdot', { role: 'img', 'aria-label': `${inb} en la bandeja` })), SHORT[k] || R[k][0]); };
   const side = shell.querySelector('.side')?.scrollTop || 0;
   shell.replaceChildren(nav(r.name), h('div', { style: 'min-width:0' }, h('header.topbar', h('div.brand', icon('sun', 22), R[entryOf(entries(visible), r.name)?.[0] || r.name][0]), h('a.icon-btn', { href: '#/assistant', 'aria-label': 'Asistente' }, icon('sparkle'))), tabs(r.name), mainEl),
     h('nav.bottom', { 'aria-label': 'Navegación' }, mob(bar[0]), mob(bar[1]), h('button', { type: 'button', 'aria-label': 'Crear', onclick: () => createSheet() }, h('span.fab', { style: 'display:grid;place-items:center' }, icon('plus', 26))), mob(bar[2]), h('button' + (inMore ? '.on' : ''), { type: 'button', 'aria-haspopup': 'dialog', onclick: moreSheet }, h('span.bic', icon('menu', 22)), 'Más')));
@@ -129,10 +133,11 @@ let ut; function unlockSoon() { clearTimeout(ut); ut = setTimeout(() => { const 
 
 async function start(user) {
   try { localStorage.setItem('cenit.user', JSON.stringify(user)); } catch {}
-  await store.open(user); store.subscribe(queue);
-  addEventListener('hashchange', () => { leaveAgenda(); render(); scrollTo(0, 0); mainEl?.focus({ preventScroll: true }); });
+  await store.open(user); store.subscribe(queue); store.subscribe(() => { if (on('fisico')) A.planChanged(); });
+  lock.init(() => { if (PRIVATE.includes(parse().name)) render(); });
+  addEventListener('hashchange', () => { leaveAgenda(); leaveFisico(); if (!PRIVATE.includes(parse().name)) lock.lock(); render(); scrollTo(0, 0); mainEl?.focus({ preventScroll: true }); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
-  setInterval(() => { const c = A.clock(); reminders(); if (c.min !== lastMin) { lastMin = c.min; if (['today', 'agenda'].includes(parse().name) && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render(); } }, 20000);
+  setInterval(() => { const c = A.clock(); reminders(); if (c.min !== lastMin) { lastMin = c.min; const next = lastDay && lastDay !== c.date; if ((['today', 'agenda'].includes(parse().name) || (next && PRIVATE.includes(parse().name))) && !document.querySelector('dialog[open]') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) { lastDay = c.date; render(); } else lastDay ||= c.date; } }, 20000);
   navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.go) go(e.data.go); });
   booted = true; render(); reminders();
   if (parse().q.get('crear')) { history.replaceState(null, '', '#/today'); createSheet(); }

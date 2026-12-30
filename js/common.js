@@ -6,13 +6,13 @@ import * as A from './actions.js';
 import { fmt, addDays, diffDays } from './domain/dates.js';
 import { instance, nextRoom, byId, blockers } from './domain/tasks.js';
 import { splitParts } from './domain/plan.js';
-import { IMPORTANCE, REASONS } from './domain/schema.js';
+import { IMPORTANCE, REASONS, moduleOn } from './domain/schema.js';
 
 export const HUES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647', '#8a6d3b', '#5b7083', '#0aa5c2', '#b0469c'];
 export const areaOf = id => byId(db, 'area', id);
 export const areaColor = id => { const a = areaOf(id); return a ? HUES[a.hue % HUES.length] : 'var(--ink3)'; };
 export const areaTag = id => { const a = areaOf(id); return a && h('span', h('i.dot', { style: { background: HUES[a.hue % HUES.length] } }), a.name); };
-export const on = m => store.settings().modules?.[m] !== false;
+export const on = m => moduleOn(store.settings(), m);
 export const go = to => { location.hash = '#/' + to; };
 let editor; export const setEditors = e => { editor = e; }; export const edit = (type, rec, opts) => editor[type](rec, opts);
 
